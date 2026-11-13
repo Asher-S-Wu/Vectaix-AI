@@ -1,7 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Request as UndiciRequest } from 'undici';
 import { uploadDeepSeekFile, synthesizeDeepSeekSpeech, transcribeDeepSeekSpeech, countSpeechCharacters } from '../../lib/server/deepseek/api.js';
 const connection = { provider: { apiKey: 'server-key', baseUrl: 'https://api.deepseek.com' }, voiceId: 'tide' };
+test('文件和语音表单通过实际网络库发送为multipart，保留purpose顺序与文件字节', async () => {
+  const inspect = async (url, init) => {
+    const request = new UndiciRequest(url, init);
+    assert.match(request.headers.get('content-type'), /^multipart\/form-data; boundary=/);
+    const form = await request.formData();
+    assert.equal(await form.get('file').text(), 'actual-upload-bytes');
+    if (String(url).endsWith('/files')) {
+      assert.equal([...form.keys()][0], 'purpose');
+      return Response.json({ id: 'file-api-wire', purpose: form.get('purpose') });
+    }
+    return Response.json({ request_id: 'asr-wire', text: '识别成功', duration_ms: 100 });
+  };
+  const file = new File(['actual-upload-bytes'], 'recording.wav');
+  await uploadDeepSeekFile(file, { connection, fetchImpl: inspect });
+  await transcribeDeepSeekSpeech(file, { connection, fetchImpl: inspect });
+});
+test('朗读流结束后写入真实WAV长度，生成可重新解码的完整文件', async () => {
+  const wav = Buffer.alloc(364);
+  wav.write('RIFF'); wav.writeUInt32LE(0xffffffff, 4); wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(0xffffffff, 40);
+  const result = await synthesizeDeepSeekSpeech({ text: '测试', voiceId: 'stella' }, { connection, fetchImpl: async () => new Response(wav, { headers: { 'content-type': 'audio/wav' } }) });
+  assert.equal(result.audioBuffer.readUInt32LE(4), wav.length - 8);
+  assert.equal(result.audioBuffer.readUInt32LE(40), wav.length - 44);
+});
 test('文件按文档类型选择解析方式，先发送purpose，不把密钥放进文件', async () => {
   for (const [name, purpose] of [['report.pdf', 'rich_layout_recognition'], ['deck.pptx', 'rich_layout_recognition'], ['data.xlsx', 'user_data'], ['note.md', 'user_data']]) {
     const result = await uploadDeepSeekFile(new File(['data'], name), { connection, fetchImpl: async (url, init) => {
@@ -19,10 +46,13 @@ test('DeepSeek朗读按汉字双字符计算并发送明确音色和格式', asy
   const result = await synthesizeDeepSeekSpeech({ text: '你好', voiceId: 'tide' }, { connection, fetchImpl: async (url, init) => {
     assert.equal(String(url), 'https://api.deepseek.com/v1/tools/tts');
     assert.deepEqual(JSON.parse(init.body), { text: '你好', voice_id: 'tide', format: 'wav', filter_markdown: false });
-    return new Response(new Uint8Array([82,73,70,70]), { headers: { 'content-type': 'audio/wav' } });
+    const audio = Buffer.alloc(46);
+    audio.write('RIFF'); audio.write('WAVEfmt ', 8); audio.writeUInt32LE(16, 16);
+    audio.write('data', 36); audio.writeUInt32LE(2, 40);
+    return new Response(audio, { headers: { 'content-type': 'audio/wav' } });
   } });
   assert.equal(result.characters, 4);
-  assert.equal(result.audioBuffer.length, 4);
+  assert.equal(result.audioBuffer.length, 46);
   await assert.rejects(synthesizeDeepSeekSpeech({ text: '中'.repeat(5001), voiceId: 'stella' }, { connection }), /10000/);
 });
 test('识别返回上游真实时长，HTTP200错误对象不能当成成功', async () => {
