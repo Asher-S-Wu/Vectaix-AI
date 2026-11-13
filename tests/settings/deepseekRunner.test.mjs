@@ -46,12 +46,17 @@ test('大项目的文档按需上传，调查子助手在自己的下一轮收�
     return new Response(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
   });
   try {
-    const created = await createTask(String(user._id), { requestId: randomUUID(), prompt: '请让调查子助手读取指定的那一份资料', projectId: String(project._id) });
+    const created = await createTask(String(user._id), { requestId: randomUUID(), prompt: '请让调查子助手读取指定的那一份资料', projectId: String(project._id), webSearch: { enabled: true } });
     let task;
     for (let n = 0; n < 400; n++) { task = await Task.findById(created.task._id).lean(); if (!['queued', 'running'].includes(task.status)) break; await delay(25); }
     assert.equal(task.status, 'completed', task.error);
     assert.equal(uploads, 1, '项目其他21份资料不应自动上传或收费');
     assert.equal(requests.length, 4);
+    for (const request of requests) {
+      assert.ok(request.tools.some(tool => tool.type === 'function' && tool.name === 'deepseek_search'));
+      assert.ok(request.tools.some(tool => tool.type === 'function' && tool.name === 'deepseek_fetch'));
+      assert.ok(request.tools.every(tool => tool.type === 'function'), '父子助手统一使用直接调用DeepSeek的搜索工具');
+    }
     const fileItems = request => request.input.flatMap(item => Array.isArray(item.content) ? item.content.filter(part => part.type === 'input_file') : []);
     assert.equal(fileItems(requests[0]).length, 0);
     assert.equal(fileItems(requests[2])[0]?.file_id, 'file-api-1', '子助手应在自己的下一轮拿到文件');

@@ -43,6 +43,36 @@ function wav(seconds = 0.2) {
   return data;
 }
 
+test('Agent搜索、阅读网页保存真实来源和实际费用，空结果不收费，关闭搜索不提供工具', async t => {
+  const { default: Task } = await import('../../models/WorkbenchTask.js');
+  const { createTaskTools } = await import('../../lib/server/workbench/tools.js');
+  const conversation = await Conversation.create({ userId, title: '联网验收' });
+  const task = await Task.create({ userId, conversationId: conversation._id, userMessageId: crypto.randomUUID(), modelMessageId: crypto.randomUUID(), requestId: crypto.randomUUID(), fingerprint: 'search-test', model: 'deepseek-flash', webSearch: { enabled: true } });
+  const connection = await getModelConnection();
+  const registry = await createTaskTools(task.toObject(), new AbortController().signal, async () => {}, connection.model, connection);
+  const sources = [{ title: '真实官方来源', url: 'https://93.184.216.34/updates', summary: '实际更新内容', snippet: '更新' }];
+  let requests = 0;
+  t.mock.method(undici, 'fetch', async (url, init) => {
+    requests++;
+    const body = JSON.parse(init.body);
+    if (String(url).endsWith('/search')) return Response.json({ results: body.query === 'empty' ? [] : sources });
+    assert.equal(String(url), 'https://api.deepseek.com/v1/tools/fetch');
+    return Response.json({ title: '真实官方来源', content: '网页核实后的正文' });
+  });
+  const execute = (name, args) => registry.execute({ id: crypto.randomUUID(), name, arguments: JSON.stringify(args) });
+  assert.equal(JSON.parse(await execute('deepseek_search', { query: '官方更新' })).results[0].url, sources[0].url);
+  assert.equal(JSON.parse(await execute('deepseek_fetch', { url: sources[0].url })).content, '网页核实后的正文');
+  assert.deepEqual(JSON.parse(await execute('deepseek_search', { query: 'empty' })).results, []);
+  const saved = await Task.findById(task._id).lean();
+  assert.equal(saved.costCny, 0.01); assert.equal(saved.citations[0].url, sources[0].url);
+  const charges = await Transaction.find({ userId, 'usage.taskId': String(task._id) }).sort({ createdAt: 1 }).lean();
+  assert.deepEqual(charges.map(item => item.actualCostCny), [0.005, 0.005, 0]);
+  assert.ok(charges.every(item => item.status === 'settled'));
+  const disabled = await createTaskTools({ ...task.toObject(), webSearch: { enabled: false } }, new AbortController().signal, async () => {}, connection.model, connection);
+  assert.ok(!disabled.definitions().some(tool => ['deepseek_search', 'deepseek_fetch'].includes(tool.name)));
+  assert.equal(requests, 3);
+});
+
 test('原生文件绑定账号和内容版本，重复读取不重复上传，删除同步清理上游', async t => {
   let uploads = 0, deletes = 0;
   t.mock.method(undici, 'fetch', async (url, init) => {

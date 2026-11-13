@@ -8,6 +8,7 @@ export function getTimelineToolLabel(tool, locale) {
     list_library: ["查看文件库", "Browse file library"], read_file: ["读取文件", "Read file"], edit_file: ["编辑文件", "Edit file"],
     load_skill: ["读取技能", "Read skill"], read_skill_file: ["读取技能资料", "Read skill file"], read_skill_image: ["查看技能图片", "View skill image"],
     deepseek_web_search: ["搜索资料", "Search the web"], deepseek_read_url: ["阅读网页", "Read web page"],
+    deepseek_search: ["搜索资料", "Search the web"], deepseek_fetch: ["阅读网页", "Read web page"],
     create_report: ["制作报告", "Create report"], create_table: ["制作表格", "Create spreadsheet"],
     inspect_table: ["查看表格", "Inspect spreadsheet"], transform_table: ["整理表格", "Transform spreadsheet"],
     read_task_step: ["查看任务记录", "Read task history"], media_capabilities: ["查看媒体设置", "Check media settings"],

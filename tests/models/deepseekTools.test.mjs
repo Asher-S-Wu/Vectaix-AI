@@ -1,8 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Request as UndiciRequest } from 'undici';
+import * as deepseekApi from '../../lib/server/deepseek/api.js';
 import { uploadDeepSeekFile, synthesizeDeepSeekSpeech, transcribeDeepSeekSpeech, countSpeechCharacters } from '../../lib/server/deepseek/api.js';
 const connection = { provider: { apiKey: 'server-key', baseUrl: 'https://api.deepseek.com' }, voiceId: 'tide' };
+test('Agent直接调用DeepSeek搜索和抓取接口，保留真实来源并拒绝无效请求', async () => {
+  const results = [{ title: '官方更新', url: 'https://api-docs.deepseek.com/updates/', summary: '发布应用API', snippet: '发布应用API' }];
+  const search = await deepseekApi.searchDeepSeekWeb('DeepSeek 最新 API', { connection, fetchImpl: async (url, init) => {
+    assert.equal(String(url), 'https://api.deepseek.com/v1/tools/search');
+    assert.deepEqual(JSON.parse(init.body), { query: 'DeepSeek 最新 API', count: 5, need_content: false });
+    return Response.json({ results });
+  } });
+  assert.deepEqual(search.results, results);
+  await assert.rejects(deepseekApi.searchDeepSeekWeb('长'.repeat(129), { connection }), /128/);
+  const page = await deepseekApi.fetchDeepSeekPage('https://93.184.216.34/article', { connection, fetchImpl: async (url, init) => {
+    assert.equal(String(url), 'https://api.deepseek.com/v1/tools/fetch');
+    assert.equal(JSON.parse(init.body).url, 'https://93.184.216.34/article');
+    return Response.json({ title: '原网页', content: '# 网页原文' });
+  } });
+  assert.equal(page.content, '# 网页原文');
+  await assert.rejects(deepseekApi.fetchDeepSeekPage('http://127.0.0.1/private', { connection }), /公开|内部/);
+});
 test('文件和语音表单通过实际网络库发送为multipart，保留purpose顺序与文件字节', async () => {
   const inspect = async (url, init) => {
     const request = new UndiciRequest(url, init);

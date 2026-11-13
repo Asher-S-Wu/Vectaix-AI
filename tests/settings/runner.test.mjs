@@ -14,9 +14,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 function completedResponse(index, output, text) {
   const response = { id: `response-${index}`, status: 'completed', created_at: 1792720800, output, usage: { input_tokens: 1000, output_tokens: 200, input_tokens_details: { cached_tokens: 100 } } };
   if (index === 0) response.title = '资料核对';
-  const native = { type: 'web_search_call', id: 'native-search', status: 'completed', kind: 'deep_search', action: { type: 'search', queries: ['资料核对'], sources: [{ type: 'url', url: 'https://example.com/source', title: '真实来源' }] } };
-  if (index === 5) { response.output = [native, ...output]; response.usage.server_tool_use = { tool_search: 2, tool_fetch: 1, tool_image_search: 0 }; }
-  const events = [...(index === 5 ? [{ type: 'response.output_item.added', output_index: 0, item: { ...native, status: 'in_progress' } }, { type: 'response.output_item.done', output_index: 0, item: native }] : []), ...(text ? [{ type: 'response.output_text.delta', delta: text }] : []), ...(index === 5 ? [{ type: 'response.output_text.annotation.added', annotation: { type: 'url_citation', url: 'https://example.com/source', title: '真实来源', start_index: 0, end_index: 5 } }] : []), { type: 'response.completed', response }];
+  const events = [...(text ? [{ type: 'response.output_text.delta', delta: text }] : []), { type: 'response.completed', response }];
   return new Response(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
 }
 const functionCall = (id, name, args) => ({ type: 'function_call', id: `function-${id}`, call_id: id, name, arguments: JSON.stringify(args) });
@@ -87,10 +85,10 @@ test('真实任务队列完成计划、只读子助手与交付，六次模型�
     assert.equal(task.activeOperationId, null);
     assert.deepEqual(task.plan.map(({ id, title, status }) => ({ id, title, status })), finished);
 
-    const readonly = new Set(['list_documents', 'read_document', 'list_library', 'read_file', 'load_skill', 'read_skill_file', 'read_task_step', 'list_media', 'media_capabilities']);
+    const readonly = new Set(['deepseek_search', 'deepseek_fetch', 'list_documents', 'read_document', 'list_library', 'read_file', 'load_skill', 'read_skill_file', 'read_task_step', 'list_media', 'media_capabilities']);
     assert.ok(requests[0].tools.some(tool => tool.name === 'delegate_research'));
-    assert.ok(requests[0].tools.some(tool => tool.type === 'deepseek_web_search'));
-    assert.ok(requests[0].tools.some(tool => tool.type === 'deepseek_read_url'));
+    assert.ok(requests[0].tools.some(tool => tool.type === 'function' && tool.name === 'deepseek_search'));
+    assert.ok(requests[0].tools.some(tool => tool.type === 'function' && tool.name === 'deepseek_fetch'));
     for (const request of requests.slice(2, 4)) {
       assert.ok(request.tools.length > 0);
       assert.ok(request.tools.filter(tool => tool.type === 'function').every(tool => readonly.has(tool.name)), '子助手只获得只读工具');
@@ -110,12 +108,12 @@ test('真实任务队列完成计划、只读子助手与交付，六次模型�
     assert.deepEqual(records.map(record => record.usage.pass), [0, 1, 2, 3, 4, 5]);
     assert.ok(records.every(record => record.status === 'settled' && record.model === 'deepseek-flash'));
     assert.ok(records.every(record => record.usage.inputTokens === 1000 && record.usage.outputTokens === 200));
-    const totalCny = 0.035424;
+    const totalCny = 0.020424;
     assert.ok(Math.abs(task.costCny - totalCny) < 1e-12);
     assert.ok(Math.abs(records.reduce((sum, record) => sum + record.actualCostCny, 0) - totalCny) < 1e-12);
 
     const events = await Event.find({ taskId: task._id }).sort({ seq: 1 }).lean();
-    assert.deepEqual(events.filter(event => event.type === 'tool_start').map(event => event.data.tool), ['update_plan', 'delegate_research', 'list_documents', 'update_plan', 'deepseek_web_search']);
+    assert.deepEqual(events.filter(event => event.type === 'tool_start').map(event => event.data.tool), ['update_plan', 'delegate_research', 'list_documents', 'update_plan']);
     assert.equal(events.filter(event => event.type === 'agent_start').length, 1);
     assert.equal(events.filter(event => event.type === 'agent_complete').length, 1);
     assert.equal(events.filter(event => event.type === 'billing').length, 6);
@@ -124,7 +122,7 @@ test('真实任务队列完成计划、只读子助手与交付，六次模型�
     const message = conversation.messages.find(item => item.id === task.modelMessageId);
     assert.equal(conversation.activeTaskId, null);
     assert.equal(conversation.title, '资料核对');
-    assert.equal(message.citations[0].url, 'https://example.com/source');
+    assert.equal(message.citations.length, 0);
     assert.equal(conversation.model, 'deepseek-flash');
     assert.equal(message.taskStatus, 'completed');
     assert.equal(message.content, finalAnswer);
