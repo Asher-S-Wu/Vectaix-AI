@@ -192,38 +192,20 @@ test('用户管理弹窗可用键盘关闭，删除末页最后一位用户后�
   }, '192.0.2.225');
 });
 
-test('模型密钥可以明确清除，停用状态与保存结果保持一致', { timeout: 45000 }, async () => {
+test('DeepSeek 密钥可以明确清除并停用对话', { timeout: 45000 }, async () => {
   await withPage(async page => {
     let submitted;
-    let config = { baseUrl: 'https://models.example.test/v1', protocol: 'responses', modelId: 'example-model', displayName: '测试模型', contextWindow: 128000, maxOutputTokens: 8192, nativeInputs: ['text', 'image'], supportsTools: true, pricing: { inputPerMillion: 1, cachedInputPerMillion: 0, outputPerMillion: 2 }, hasApiKey: true };
+    let config = { baseUrl: 'https://api.deepseek.com', protocol: 'responses', modelId: 'deepseek-flash', displayName: 'Vrelay AI', maxOutputTokens: 32768, reasoningEffort: 'high', voiceId: 'stella', hasApiKey: true };
     await page.route('**/api/admin/models', route => {
       if (route.request().method() === 'PUT') { submitted = route.request().postDataJSON(); config = { ...config, hasApiKey: false }; }
       return route.fulfill({ json: { config } });
     });
-    await page.route('**/api/admin/models/discover', route => route.fulfill({ json: { models: [] } }));
     await page.goto(`${base}/settings?section=admin`);
-    await page.locator('summary').filter({ hasText: '服务连接' }).click();
-    await page.getByLabel('保存时删除密钥并停用模型服务', { exact: true }).check();
-    assert.equal(await page.getByLabel('API Key', { exact: true }).isDisabled(), true);
-    await page.getByRole('button', { name: '保存模型设置', exact: true }).click();
-    await page.getByRole('status').filter({ hasText: '填写 API Key' }).waitFor();
+    await page.getByLabel('保存时删除密钥并停用对话服务', { exact: true }).check();
+    assert.equal(await page.getByLabel('DeepSeek API Key', { exact: true }).isDisabled(), true);
+    await page.getByRole('button', { name: '保存对话设置', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: '密钥已删除' }).waitFor();
     assert.equal(submitted.clearApiKey, true);
-    assert.equal(submitted.apiKey, undefined);
-    await page.getByText('尚未配置 API Key，当前模型服务未启用。', { exact: true }).waitFor();
+    assert.equal(submitted.apiKey, '');
   }, '192.0.2.226');
-});
-
-test('手动获取模型会取消自动发现计时，随后仍可保存', { timeout: 45000 }, async () => {
-  await withPage(async page => {
-    await page.clock.install();
-    const config = { baseUrl: 'https://models.example.test/v1', protocol: 'responses', modelId: 'example-model', displayName: '测试模型', contextWindow: 128000, maxOutputTokens: 8192, nativeInputs: ['text', 'image'], supportsTools: true, pricing: { inputPerMillion: 1, cachedInputPerMillion: 0, outputPerMillion: 2 }, hasApiKey: true };
-    await page.route('**/api/admin/models', route => route.fulfill({ json: { config } }));
-    await page.route('**/api/admin/models/discover', route => route.fulfill({ json: { models: [{ id: 'example-model', name: '测试模型' }] } }));
-    await page.goto(`${base}/settings?section=admin`);
-    await page.locator('summary').filter({ hasText: '服务连接' }).click();
-    await page.getByRole('button', { name: '获取模型列表', exact: true }).click();
-    await page.getByRole('status').filter({ hasText: '已获取 1 个模型' }).waitFor();
-    await page.clock.runFor(1200);
-    assert.equal(await page.getByRole('button', { name: '保存模型设置', exact: true }).isDisabled(), false);
-  }, '192.0.2.227');
 });

@@ -217,7 +217,8 @@ test('中文选词回车保留输入，发送途中新建对话后旧响应不�
     });
     const input = page.getByPlaceholder('输入问题或描述任务，也可以添加文件…');
     assert.equal(await page.locator('.composer-shell textarea').count(), 1);
-    assert.equal(await page.locator('.composer-shell button').count(), 2);
+    assert.equal(await page.locator('.composer-shell button').count(), 3);
+    assert.equal(await page.getByRole('button', { name: '语音输入', exact: true }).count(), 1);
     assert.equal(await page.locator('.composer-shell input').count(), 1);
     assert.equal(await page.locator('.composer-shell').getByRole('button', { name: '上传图片或附件', exact: true }).count(), 1);
     const fileInput = page.getByLabel('选择图片或附件', { exact: true });

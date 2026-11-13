@@ -9,6 +9,7 @@ import { ArrowUp, FileText, Loader2, Paperclip, Square, X } from "lucide-react";
 import { deleteTemporaryFile, uploadPrivateFile } from "@/lib/client/uploadFile";
 import { getAttachmentAcceptForModel, getAttachmentCategory, getAttachmentLimits, getFileExtension, isSupportedUploadExtension, MAX_CHAT_ATTACHMENTS } from "@/lib/shared/attachments";
 import { formatAttachmentMeta } from "@/lib/shared/messageAttachments";
+import VoiceInput from './VoiceInput';
 
 const attachmentAccept = getAttachmentAcceptForModel({ supportsImages: true, supportsDocuments: true });
 
@@ -21,6 +22,7 @@ function ComposerDraft({ loading, isStreaming, isWaitingForAI, onSend, onStop })
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState([]);
   const [operation, setOperation] = useState("");
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const [uploadName, setUploadName] = useState("");
   const [error, setError] = useState("");
   const [isFocused, setIsFocused] = useState(false);
@@ -30,7 +32,7 @@ function ComposerDraft({ loading, isStreaming, isWaitingForAI, onSend, onStop })
   const uploadControllerRef = useRef(null);
   const operationLock = useRef(false);
   const canStop = isStreaming || isWaitingForAI;
-  const busy = loading || Boolean(operation);
+  const busy = loading || Boolean(operation) || voiceBusy;
 
   useEffect(() => () => uploadControllerRef.current?.abort(), []);
 
@@ -74,7 +76,7 @@ function ComposerDraft({ loading, isStreaming, isWaitingForAI, onSend, onStop })
       const extension = getFileExtension(file.name);
       const category = getAttachmentCategory({ extension, mimeType: file.type });
       if (!isSupportedUploadExtension(extension) || !["image", "document"].includes(category)) {
-        setError(t("请选择图片或 PDF、Word、Excel、CSV、TXT、Markdown 文档", "Choose an image or a PDF, Word, Excel, CSV, TXT, or Markdown file."));
+        setError(t("请选择图片或 PDF、Word、PowerPoint、Excel、CSV、TXT、Markdown 文档", "Choose an image or a PDF, Word, PowerPoint, Excel, CSV, TXT, or Markdown file."));
         return;
       }
       if (file.size <= 0 || file.size > getAttachmentLimits(category).maxBytes) {
@@ -158,6 +160,7 @@ function ComposerDraft({ loading, isStreaming, isWaitingForAI, onSend, onStop })
         <button type="button" aria-label={t("上传图片或附件", "Upload images or attachments")} title={t("上传图片或附件，最多 5 个，每个 20 MB", "Upload up to 5 images or attachments, 20 MB each")} disabled={busy || attachments.length >= MAX_CHAT_ATTACHMENTS} onClick={() => fileInputRef.current.click()} className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-primary disabled:opacity-40 dark:hover:bg-zinc-800">
           {operation === "upload" ? <Loader2 size={19} className="animate-spin" /> : <Paperclip size={19} />}
         </button>
+        <VoiceInput disabled={loading || Boolean(operation)} onBusyChange={value => { operationLock.current = value; setVoiceBusy(value); }} onText={text => setInput(current => `${current}${current && text ? '\n' : ''}${text}`)} onError={setError} />
         <textarea
           ref={textareaRef}
           value={input}

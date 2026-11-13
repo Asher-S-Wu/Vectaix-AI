@@ -25,7 +25,7 @@ const { DEFAULT_MODEL_SETTINGS } = await import('../../lib/server/models/config.
 let database;
 test.before(async () => {
   database = await MongoMemoryServer.create(); await mongoose.connect(database.getUri()); global.mongoose.conn = mongoose;
-  await saveAdminModelSettings({ ...DEFAULT_MODEL_SETTINGS, baseUrl: 'https://example.com/v1', protocol: 'responses', modelId: 'test-model', displayName: '测试模型', apiKey: 'resource-test-only-key' }, userId);
+  await saveAdminModelSettings({ ...DEFAULT_MODEL_SETTINGS, displayName: '测试模型', apiKey: 'resource-test-only-key' }, userId);
 });
 test.after(async () => { await mongoose.disconnect(); await database?.stop(); await rm(directory, { recursive: true, force: true }); });
 const userId = String(new mongoose.Types.ObjectId()), other = String(new mongoose.Types.ObjectId());
@@ -182,9 +182,10 @@ test('real task registry reads shared indexed files and sends global skill image
   const [file] = await files.uploadLibrary(userId, [new File(['跨项目共享内容42'], 'registry-shared.txt', { type: 'text/plain' })], null);
   const registry = await createTaskTools(task, new AbortController().signal, async () => {});
   const call = (name, args) => registry.execute({ id: `call-${Math.random()}`, name, arguments: JSON.stringify(args) });
-  assert.match(await call('read_document', { fileId: file.fileId, offset: 0, limit: 10 }), /跨项目共享内容42/);
+  const docs = JSON.parse(await call('list_documents', {}));
+  assert.ok(docs.some(item => item.fileId === file.fileId));
   assert.match(await call('read_file', { fileId: file.fileId }), /跨项目共享内容42/);
-  for (const protocol of ['chat', 'responses', 'messages']) {
+  for (const protocol of ['responses']) {
     const result = await call('read_skill_file', { skillId: String(skill._id), path: 'pixel.png' }); assert.match(result, /loaded/); assert.equal(result.includes(png.toString('base64')), false);
     const messages = await registry.prepareMessages([], { protocol }); assert.ok(JSON.stringify(messages).includes(png.toString('base64'))); assert.ok(JSON.stringify(messages).includes('image/png'));
   }

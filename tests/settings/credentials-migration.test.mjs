@@ -35,10 +35,10 @@ test('已有模型和媒体环境密钥自动导入后台，重启保留后续�
   const { config } = await getAdminModelSettings();
   assert.equal(config.hasApiKey, true);
   assert.equal(config.modelId, 'deepseek-flash');
-  assert.equal(config.baseUrl, 'https://api.deepseek.com/v1');
+  assert.equal(config.baseUrl, 'https://api.deepseek.com');
   assert.equal(config.protocol, 'responses');
   assert.equal(config.contextWindow, 1048576);
-  assert.equal(config.maxOutputTokens, 393216);
+  assert.equal(config.maxOutputTokens, 32768);
   assert.equal((await getModelConnection()).provider.apiKey, process.env.DEEPSEEK_API_KEY);
 
   const media = await MediaSettings.findById('media').lean();
@@ -66,7 +66,7 @@ test('已有模型和媒体环境密钥自动导入后台，重启保留后续�
 
 test('首次导入保留已有后台配置，并导入尚未配置的媒体服务', async () => {
   const { config } = await saveAdminModelSettings({
-    ...DEFAULT_MODEL_SETTINGS, baseUrl: 'https://models.example.com/v1', modelId: 'configured-model', apiKey: 'test-admin-model-key',
+    ...DEFAULT_MODEL_SETTINGS, apiKey: 'test-admin-model-key',
   }, new mongoose.Types.ObjectId());
   const image = { ...DEFAULT_MEDIA_SETTINGS.image, size: '1280x720', encryptedApiKey: encryptSecret('test-admin-image-key', 'media:image') };
   await MediaSettings.create({ _id: 'media', image });

@@ -21,7 +21,7 @@ Vrelay AI是面向多步骤工作的 Agent 工作台。用户描述目标后，V
 
 ### 模型
 
-在后台选择 Chat（Chat Completions）、Message（Anthropic Messages）或 Response（Responses）协议，填写 API 地址和密钥，获取模型列表并保存模型。模型输入能力、上下文长度、输出长度与用量费率由管理员统一设置。新任务使用当前配置，任务执行期间固定模型连接与计价参数。
+在后台填写一个 DeepSeek 官方 API Key，统一启用 deepseek-flash 对话、思考、看图、搜索、阅读链接、文件理解和语音。可设置显示名称、思考强度、最大输出和海星／暗潮音色，费用按官方费率记录。独立媒体创作继续使用现有图片、ElevenLabs 和 MiniMax 服务。
 
 ### 技能
 

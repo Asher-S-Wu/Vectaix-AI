@@ -21,9 +21,9 @@ Sign in with a registered account listed in `ADMIN_EMAILS`, then open Settings a
 
 ### Model services
 
-Choose Chat (Chat Completions), Message (Anthropic Messages), or Response (Responses) to match your provider. Enter the HTTPS API URL and key, load the model list, and save the model you want to use.
+Configure one official DeepSeek API key for chat, reasoning, vision, web search, document understanding, and speech. The Agent uses deepseek-flash through Responses.
 
-Set the model's supported input types, context window, maximum output tokens, and usage rates. Changes apply to new tasks. Running tasks keep their model connection and rates.
+Choose the display name, reasoning effort, output limit, and Stella or Tide voice. Costs follow official DeepSeek rates. Media studio keeps its separate image, ElevenLabs, and MiniMax services.
 
 ### Global skills
 

@@ -132,3 +132,37 @@ test('状态校验拒绝错误服务标识和未配对工具结果', () => {
     assert.throws(() => sanitizeMessage(storedMessage({ responses: bad }), 0), /responses invalid/);
   }
 });
+
+test('DeepSeek原生搜索展示引用并完整回传网页签名', async () => {
+  const requests = [], events = [], citations = [];
+  const web = { type: 'web_search_call', id: 'search-1', status: 'completed', kind: 'read_link', action: { type: 'open_page', url: 'https://example.com' }, page: { url: 'https://example.com', title: '来源', published_at: null }, signature: 'signed-page' };
+  const annotation = { type: 'url_citation', url: 'https://example.com', title: '来源', start_index: 0, end_index: 5 };
+  const fetchImpl = async (url, init) => {
+    requests.push(JSON.parse(init.body));
+    return stream([{ type: 'response.output_item.added', output_index: 0, item: { ...web, status: 'in_progress' } }, { type: 'response.output_item.done', output_index: 0, item: web }, { type: 'response.output_text.delta', delta: '编号 42' }, { type: 'response.output_text.annotation.added', annotation }, { ...terminal([web, message()]), response: { ...terminal([web, message()]).response, title: '查询编号' } }]);
+  };
+  const result = await runDirectChat({ ...base, webSearchEnabled: true, generateTitle: true, onNativeTool: event => events.push(event), onCitations: items => citations.push(...items), fetchImpl });
+  assert.deepEqual(requests[0].tools, [{ type: 'deepseek_web_search' }, { type: 'deepseek_read_url' }]);
+  assert.deepEqual(requests[0].safety_check, { level: 'high' });
+  assert.deepEqual(requests[0].title, { enabled: true });
+  assert.equal(result.title, '查询编号');
+  assert.equal(events[1].item.signature, 'signed-page');
+  assert.equal(citations[0].url, 'https://example.com');
+  const saved = sanitizeMessage(storedMessage(result.providerState), 0).providerState;
+  await runDirectChat({ ...base, fetchImpl, messages: [...base.messages, { role: 'assistant', content: result.text, providerState: saved }, { role: 'user', content: '继续' }] });
+  assert.equal(requests[1].input[1].signature, 'signed-page');
+});
+
+test('安全审核拒答撤回已流出的正文与思考，仍保留实际用量', async () => {
+  const replacements = [], records = [];
+  const result = await runDirectChat({ ...base, onReplace: value => replacements.push(value), onUsageRecord: value => records.push(value), fetchImpl: async () => stream([
+    { type: 'response.output_text.delta', delta: '需要撤回的内容' },
+    { type: 'response.reasoning_text.delta', delta: '需要撤回的思考' },
+    { type: 'response.incomplete', response: { id: 'blocked', created_at: created, status: 'incomplete', incomplete_details: { reason: 'content_filter' }, output: [], usage } },
+  ]) });
+  assert.equal(result.refused, true);
+  assert.equal(result.thought, '');
+  assert.equal(replacements[0].text, result.text);
+  assert.doesNotMatch(JSON.stringify(result), /需要撤回/);
+  assert.equal(records.length, 1);
+});

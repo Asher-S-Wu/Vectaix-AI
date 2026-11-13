@@ -6,8 +6,10 @@ import {
   buildPrivateImageDataUrl,
   loadOwnedMedia,
 } from "@/lib/server/storage/providerMedia";
+import { findOwnedStoredFile } from '@/lib/server/storage/service';
+import { ensureDeepSeekFile } from '@/lib/server/deepseek/files';
 
-async function storedPartToProviderContent(part, role, { userId } = {}) {
+async function storedPartToProviderContent(part, role, { userId, signal, connection } = {}) {
   if (!part || typeof part !== "object") return null;
   if (isNonEmptyString(part.text)) return { type: "text", text: part.text };
   if (role === "assistant") return null;
@@ -21,6 +23,8 @@ async function storedPartToProviderContent(part, role, { userId } = {}) {
   }
 
   if (part?.fileData?.fileId) {
+    const stored = await findOwnedStoredFile({ userId, fileId: part.fileData.fileId });
+    if (stored?.category === 'document') return { type: 'input_file', file_id: await ensureDeepSeekFile({ file: stored, userId, signal, connection }) };
     const file = await loadOwnedMedia({
       userId,
       fileId: part.fileData.fileId,
@@ -69,7 +73,7 @@ export async function buildChatMessagesFromHistory(messages, options = {}) {
   return result;
 }
 
-export async function buildCurrentUserMessage({ prompt, images, attachments, userId }) {
+export async function buildCurrentUserMessage({ prompt, images, attachments, userId, connection, signal }) {
   const content = [];
   if (isNonEmptyString(prompt)) content.push({ type: "text", text: prompt });
   for (const image of Array.isArray(images) ? images : []) {
@@ -82,8 +86,12 @@ export async function buildCurrentUserMessage({ prompt, images, attachments, use
     const file = await loadOwnedMedia({
       userId,
       fileId: attachment.fileId,
-      categories: ["audio", "video"],
+      categories: ["audio", "video", "document"],
     });
+    if (file.category === 'document') {
+      content.push({ type: 'input_file', file_id: await ensureDeepSeekFile({ file, userId, connection, signal }) });
+      continue;
+    }
     content.push({ type: "private_media", media: { category: file.category, file } });
   }
   return content;

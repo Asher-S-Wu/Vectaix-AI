@@ -5,7 +5,6 @@ const schema = new mongoose.Schema({
   image: { type: mongoose.Schema.Types.Mixed, default: {} },
   audio: { type: mongoose.Schema.Types.Mixed, default: {} },
   minimaxAudio: { type: mongoose.Schema.Types.Mixed },
-  audioProvider: { type: String, enum: ['elevenlabs', 'minimax'], default: 'elevenlabs' },
 }, { timestamps: true, minimize: false });
 
 export default mongoose.models.MediaSettings || mongoose.model('MediaSettings', schema);

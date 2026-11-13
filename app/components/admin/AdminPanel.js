@@ -19,7 +19,7 @@ export default function AdminPanel({ section, onSectionChange }) {
   const activeCategory = ['image', 'audio'].includes(section) ? 'media' : section;
   const Panel = panels[section];
   const entries = [
-    ['models', t('模型服务', 'Model services'), Cpu],
+    ['models', t('DeepSeek 对话服务', 'DeepSeek chat service'), Cpu],
     ['skills', t('全局技能', 'Global skills'), BookOpen],
     ['sandbox', t('云端沙盒', 'Cloud sandbox'), Terminal],
     ['media', t('图片与语音', 'Images and audio'), AudioLines],

@@ -62,6 +62,7 @@ test('正常页面访问保留安全策略，真实静态资源跳过代理', ()
     const nonce = response.headers.get('x-middleware-request-x-csp-nonce');
     assert.ok(nonce);
     assert.ok(response.headers.get('content-security-policy').includes(`'nonce-${nonce}'`));
+    assert.ok(response.headers.get('permissions-policy').includes('microphone=(self)'));
   }
   for (const pathname of ['/_next/static/chunk.js', '/_next/image', '/icon', '/apple-icon', '/favicon.ico', '/manifest.webmanifest']) {
     const request = new NextRequest(`https://app.test${pathname}`);

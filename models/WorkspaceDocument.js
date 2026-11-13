@@ -6,6 +6,7 @@ const schema = new mongoose.Schema({
   conversationId: { type: mongoose.Schema.Types.ObjectId, ref: "Conversation", default: null, index: true },
   fileId: { type: String, required: true, unique: true },
   tables: { type: [mongoose.Schema.Types.Mixed], default: [] },
+  ocrSourceHash: String,
   chunks: [{ _id: false, locator: { type: String, required: true }, text: { type: String, required: true } }],
 }, { timestamps: true });
 

@@ -22,7 +22,7 @@ await dbConnect();
 const modelAdmin = await import('../../app/api/admin/models/route.js');
 const { saveAdminModelSettings } = await import('../../lib/server/models/service.js');
 const { DEFAULT_MODEL_SETTINGS } = await import('../../lib/server/models/config.js');
-await saveAdminModelSettings({ ...DEFAULT_MODEL_SETTINGS, baseUrl: 'https://models.example.com/v1', modelId: 'agent-model', apiKey: 'never-show-this-secret' }, new mongoose.Types.ObjectId());
+await saveAdminModelSettings({ ...DEFAULT_MODEL_SETTINGS, apiKey: 'never-show-this-secret' }, new mongoose.Types.ObjectId());
 async function login(email) {
  const user=await User.create({email,password:'hash'});
  const token=randomBytes(32).toString('base64url');

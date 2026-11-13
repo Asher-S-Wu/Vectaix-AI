@@ -93,6 +93,7 @@ const StoredFileSchema = new mongoose.Schema({
     min: 0.001,
     default: null,
   },
+  deepseekFiles: { type: [mongoose.Schema.Types.Mixed], default: [] },
 }, { timestamps: true });
 
 StoredFileSchema.index({ userId: 1, ownerType: 1, createdAt: 1 });

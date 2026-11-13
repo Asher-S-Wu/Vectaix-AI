@@ -106,7 +106,7 @@ test('editing and rerunning a message protects discarded task artifacts linked b
   const file = await makeFile(userId, 'task', taskId);
   const { saveAdminModelSettings } = await import('../../lib/server/models/service.js');
   const { DEFAULT_MODEL_SETTINGS } = await import('../../lib/server/models/config.js');
-  await saveAdminModelSettings({ ...DEFAULT_MODEL_SETTINGS, baseUrl: 'https://fixture.invalid/v1', modelId: 'fixture-model', apiKey: 'test-only-key' }, userId);
+  await saveAdminModelSettings({ ...DEFAULT_MODEL_SETTINGS, apiKey: 'test-only-key' }, userId);
   await WorkbenchTask.create({ _id: taskId, userId, conversationId, requestId: id(), fingerprint: 'rerun', userMessageId: 'question', modelMessageId: 'answer', model: 'fixture-model', status: 'completed', artifacts: [{ fileId: file.fileId }] });
   await Conversation.create({ _id: conversationId, userId, title: '重做来源', messages: [{ id: 'question', role: 'user', content: '原请求' }, { id: 'answer', role: 'model', content: '原成果', taskId }] });
   await Conversation.create({ userId, title: '继续使用原成果', messages: [{ role: 'user', parts: [attachment(file)] }] });
@@ -132,7 +132,7 @@ test('a saved model draft without a key rejects new work before creating a conve
   const userId = id();
   const { saveAdminModelSettings } = await import('../../lib/server/models/service.js');
   const { DEFAULT_MODEL_SETTINGS } = await import('../../lib/server/models/config.js');
-  await saveAdminModelSettings({ ...DEFAULT_MODEL_SETTINGS, baseUrl: 'https://fixture.invalid/v1', modelId: 'draft-model', clearApiKey: true }, userId);
+  await saveAdminModelSettings({ ...DEFAULT_MODEL_SETTINGS, clearApiKey: true }, userId);
   const { createTask } = await import('../../lib/server/workbench/tasks.js');
   await assert.rejects(() => createTask(userId, { requestId: randomUUID(), prompt: '使用尚未配置的模型' }), error => error.status === 503);
   assert.equal(await WorkbenchTask.countDocuments({ userId }), 0);

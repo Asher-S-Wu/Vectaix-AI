@@ -7,7 +7,7 @@ import Conversation from "@/models/Conversation";
 import User from "@/models/User";
 import { getAuthPayload } from "@/lib/auth";
 import { rateLimit, getClientIP } from "@/lib/rateLimit";
-import { getManagedModel } from "@/lib/server/models/service";
+import { getModelConnection } from "@/lib/server/models/service";
 import {
   isNonEmptyString,
   sanitizeStoredMessagesStrict,
@@ -34,19 +34,12 @@ import {
 } from "@/lib/server/chat/systemPromptBuilder";
 import {
   parseSystemPrompt,
-  parseWebSearchConfig,
   parseWebSearchEnabled,
 } from "@/lib/server/chat/requestConfig";
 import { normalizeProviderError, runDirectChat } from "@/lib/server/providers/directChat";
-import {
-  createWebBrowsingRuntime,
-  executeWebBrowsingNativeToolCall,
-  getWebToolDefinitions,
-  WEB_BROWSING_MAX_ROUNDS,
-} from "@/lib/server/webBrowsing/nativeTools";
-import {
-  createWebBrowsingRoundController,
-} from "@/lib/server/webBrowsing/roundControl";
+import { nativeToolEvent } from '@/lib/server/deepseek/events';
+import { authorizeDeepSeekFile } from '@/lib/server/deepseek/files';
+import { createScopedFileQuery } from '@/lib/server/workbench/documents';
 import {
   buildChatMessagesFromHistory,
   buildCurrentUserMessage,
@@ -110,6 +103,7 @@ function modelSupportsStoredFile(modelConfig, file) {
   }
   if (file?.category === "audio") return attachmentSupport.supportsAudio;
   if (file?.category === "video") return attachmentSupport.supportsVideo;
+  if (file?.category === "document") return true;
   return false;
 }
 
@@ -198,7 +192,6 @@ async function POSTHandler(req) {
       billingOperationId,
     } = body;
 
-    const model = (await getManagedModel()).id;
     if (typeof prompt !== "string") {
       return Response.json({ error: "Prompt is required" }, { status: 400 });
     }
@@ -241,7 +234,9 @@ async function POSTHandler(req) {
       return Response.json({ error: "Database connection failed" }, { status: 500 });
     }
 
-    const modelConfig = await getManagedModel(model);
+    const connection = await getModelConnection();
+    const modelConfig = connection.model;
+    const model = modelConfig.id;
     let currentConversationId = conversationId;
     let currentConversation = await loadConversationForRoute({
       conversationId: currentConversationId,
@@ -254,7 +249,7 @@ async function POSTHandler(req) {
     if (currentConversation?.updatedAt) writePermitTime = previousUpdatedAt.getTime();
 
     const currentAttachments = Array.isArray(config?.attachments)
-      ? config.attachments.filter((item) => ["audio", "video"].includes(item?.category) && isNonEmptyString(item?.fileId))
+      ? config.attachments.filter((item) => ["audio", "video", "document"].includes(item?.category) && isNonEmptyString(item?.fileId))
       : [];
 
     const isRegenerateMode = mode === "regenerate" && user && currentConversationId && Array.isArray(messages);
@@ -263,10 +258,8 @@ async function POSTHandler(req) {
 
     const userSystemPrompt = parseSystemPrompt(config?.systemPrompt);
     const systemPromptSuffix = parseSystemPrompt(config?.systemPromptSuffix);
-    let webSearchConfig;
     let enableWebSearch;
     try {
-      webSearchConfig = parseWebSearchConfig(config?.webSearch);
       enableWebSearch = parseWebSearchEnabled(config?.webSearch);
     } catch (error) {
       return Response.json({ error: error?.message || "webSearch invalid" }, { status: 400 });
@@ -329,13 +322,13 @@ async function POSTHandler(req) {
       ...(!isRegenerateMode ? requestedImages.map((item) => item.fileId) : []),
       ...(!isRegenerateMode ? currentAttachments.map((item) => item.fileId) : []),
     ].map((fileId) => validatedFileDocumentMap.get(fileId)).filter(Boolean);
-    const prebuiltHistoryMessages = await buildChatMessagesFromHistory(effectiveHistory, { userId: user.userId });
+    const prebuiltHistoryMessages = await buildChatMessagesFromHistory(effectiveHistory, { userId: user.userId, connection, signal: req.signal });
     const prebuiltDbImageEntries = requestedImages
       .map((item) => validatedFileMap.get(item.fileId))
       .filter((file) => file?.category === "image");
     const prebuiltAttachmentEntries = currentAttachments
       .map((item) => validatedFileMap.get(item.fileId))
-      .filter((file) => file && ["audio", "video"].includes(file.category));
+      .filter((file) => file && ["audio", "video", "document"].includes(file.category));
     const prebuiltCurrentContent = isRegenerateMode
       ? null
       : await buildCurrentUserMessage({
@@ -343,6 +336,7 @@ async function POSTHandler(req) {
         images: prebuiltDbImageEntries,
         attachments: prebuiltAttachmentEntries,
         userId: user.userId,
+        connection, signal: req.signal,
       });
     if (!isRegenerateMode && prebuiltCurrentContent.length === 0) {
       return Response.json({ error: "请至少输入内容或上传附件" }, { status: 400 });
@@ -439,7 +433,7 @@ async function POSTHandler(req) {
           model,
           settings: {
             ...(settings && typeof settings === "object" ? settings : {}),
-            webSearch: webSearchConfig,
+            webSearch: { enabled: enableWebSearch },
           },
           messages: [],
         });
@@ -700,21 +694,17 @@ async function POSTHandler(req) {
             }
           };
 
-          const runtime = enableWebSearch
-            ? createWebBrowsingRuntime({ webSearchOptions: webSearchConfig })
-            : null;
-          const roundController = enableWebSearch
-            ? createWebBrowsingRoundController({ maxRounds: WEB_BROWSING_MAX_ROUNDS })
-            : null;
-          const tools = enableWebSearch
-            ? getWebToolDefinitions()
-            : undefined;
           const result = await runDirectChat({
             model,
+            connection,
+            authorizeFile: async id => authorizeDeepSeekFile(id, { userId: user.userId, connection, scopeQuery: await createScopedFileQuery({ userId: user.userId, conversationId: currentConversationId, projectId: currentConversation?.projectId ? String(currentConversation.projectId) : null }) }),
             messages: chatMessages,
             system: systemPrompt,
-            tools,
-            getTools: () => getWebToolDefinitions(roundController?.getAvailableToolApiNames() || []),
+            webSearchEnabled: enableWebSearch,
+            generateTitle: !chatMessages.some(message => message.role === "assistant"),
+            onNativeTool(event) { sendEvent(nativeToolEvent(event)); },
+            onCitations: pushCitations,
+            onReplace(value) { fullText = value.text; fullThought = ""; citations.length = 0; sendEvent({ type: "replace", ...value }); },
             signal: req.signal,
             resolveMaxOutputTokens: resolvePassMaxOutputTokens,
             onUpstreamRequest() {
@@ -737,27 +727,12 @@ async function POSTHandler(req) {
               fullThought += delta;
               sendEvent({ type: "thought", content: delta });
             },
-            async executeTool(call) {
-              const reservation = roundController.reserve(call?.name);
-              if (!reservation.allowed) {
-                throw new Error(`联网工具调用超出限制：${call?.name || "unknown"}`);
-              }
-              const toolExecution = await executeWebBrowsingNativeToolCall({
-                apiName: call.name,
-                argumentsInput: call.arguments,
-                runtime,
-                sendEvent,
-                pushCitations,
-                round: reservation.round,
-                signal: req.signal,
-              });
-              toolRecords.push(toolExecution.toolRecord);
-              if (toolExecution.result?.success === false) {
-                throw new Error(toolExecution.outputText || "联网搜索失败");
-              }
-              return toolExecution.outputText;
-            },
+
           });
+          if (result.title) {
+            await Conversation.updateOne({ _id: currentConversationId, userId: user.userId, title: currentConversation.title }, { $set: { title: result.title.slice(0, 200) } });
+            sendEvent({ type: "conversation_title", title: result.title });
+          }
           finalUsage = result.usage || null;
           finalProviderState = result.providerState || null;
 

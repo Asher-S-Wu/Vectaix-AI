@@ -66,7 +66,7 @@ export function proxy(request) {
   );
   response.headers.set(
     "Permissions-Policy",
-    "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    "camera=(), microphone=(self), geolocation=(), payment=(), usb=()"
   );
 
   return response;

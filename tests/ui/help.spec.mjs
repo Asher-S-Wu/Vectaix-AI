@@ -58,10 +58,10 @@ test('帮助文档要求登录，普通用户的 HTML 和 RSC 响应隔离管理
     const response = await context.request.get(`${base}/help`);
     assert.equal(response.status(), 200);
     const html = await response.text();
-    assert.ok(html.includes('连接模型服务'));
+    assert.ok(html.includes('连接 DeepSeek'));
     assert.ok(html.includes('发起一个任务'));
     await page.goto(`${base}/help?section=admin-models`, { waitUntil: 'networkidle' });
-    await page.getByRole('heading', { name: '模型服务', level: 2, exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'DeepSeek 对话服务', level: 2, exact: true }).waitFor();
     const topics = page.getByRole('navigation', { name: '帮助目录', exact: true });
     await topics.getByRole('link', { name: '全局技能', exact: true }).click();
     await page.getByRole('heading', { name: '从 GitHub 安装技能', exact: true }).waitFor();
@@ -70,7 +70,7 @@ test('帮助文档要求登录，普通用户的 HTML 和 RSC 响应隔离管理
   });
 
   await withPage({ role: 'member', ip: '192.0.2.176' }, async (page, context) => {
-    const restrictedContent = ['admin-models', '连接模型服务', '从 GitHub 安装技能', '启用并测试云端执行', '开通图片和语音服务', '删除普通用户账号'];
+    const restrictedContent = ['admin-models', '连接 DeepSeek', '从 GitHub 安装技能', '启用并测试云端执行', '开通图片和语音服务', '删除普通用户账号'];
     for (const rsc of [false, true]) {
       const response = await context.request.get(`${base}/help${rsc ? '?_rsc=help-role-check' : ''}`, { headers: rsc ? { RSC: '1' } : {} });
       assert.equal(response.status(), 200);
@@ -81,11 +81,11 @@ test('帮助文档要求登录，普通用户的 HTML 和 RSC 响应隔离管理
     }
     const forbidden = await context.request.get(`${base}/help?section=admin-models`);
     assert.equal(forbidden.status(), 404);
-    assert.equal((await forbidden.text()).includes('连接模型服务'), false);
+    assert.equal((await forbidden.text()).includes('连接 DeepSeek'), false);
     await page.goto(`${base}/help`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: '开始使用', level: 2, exact: true }).waitFor();
     const topics = page.getByRole('navigation', { name: '帮助目录', exact: true });
-    assert.equal(await topics.getByRole('link', { name: '模型服务', exact: true }).count(), 0);
+    assert.equal(await topics.getByRole('link', { name: 'DeepSeek 对话服务', exact: true }).count(), 0);
     assert.equal(await topics.getByRole('link', { name: '用户管理', exact: true }).count(), 0);
     await page.getByRole('button', { name: '和Vrelay AI打个招呼', exact: true }).waitFor();
   });
