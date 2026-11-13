@@ -73,6 +73,25 @@ test('Agent搜索、阅读网页保存真实来源和实际费用，空结果不
   assert.equal(requests, 3);
 });
 
+test('已发出的联网请求中断后保留任务对账编号，待核对状态可同步到对话', async t => {
+  const { default: Task } = await import('../../models/WorkbenchTask.js');
+  const { createTaskTools } = await import('../../lib/server/workbench/tools.js');
+  const { ownedTask } = await import('../../lib/server/workbench/tasks.js');
+  const conversation = await Conversation.create({ userId, title: '取消联网请求' });
+  const task = await Task.create({ userId, conversationId: conversation._id, userMessageId: crypto.randomUUID(), modelMessageId: crypto.randomUUID(), requestId: crypto.randomUUID(), fingerprint: 'interrupted-search', model: 'deepseek-flash', webSearch: { enabled: true } });
+  const connection = await getModelConnection();
+  const registry = await createTaskTools(task.toObject(), new AbortController().signal, async () => {}, connection.model, connection);
+  t.mock.method(undici, 'fetch', async () => { throw new DOMException('用户停止请求', 'AbortError'); });
+  await assert.rejects(registry.execute({ id: crypto.randomUUID(), name: 'deepseek_search', arguments: JSON.stringify({ query: '中断搜索' }) }), /用户停止请求/);
+  await Task.updateOne({ _id: task._id }, { $set: { status: 'stopped' } });
+  const saved = await ownedTask(userId, String(task._id));
+  assert.equal(typeof saved.activeOperationId, 'string');
+  assert.equal(saved.billingReviewRequired, true);
+  const charge = await Transaction.findOne({ operationId: saved.activeOperationId }).lean();
+  assert.equal(charge.status, 'review_required');
+  assert.equal(charge.actualCostCny, null);
+});
+
 test('原生文件绑定账号和内容版本，重复读取不重复上传，删除同步清理上游', async t => {
   let uploads = 0, deletes = 0;
   t.mock.method(undici, 'fetch', async (url, init) => {

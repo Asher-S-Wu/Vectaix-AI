@@ -21,6 +21,14 @@ test('Agent直接调用DeepSeek搜索和抓取接口，保留真实来源并拒�
   assert.equal(page.content, '# 网页原文');
   await assert.rejects(deepseekApi.fetchDeepSeekPage('http://127.0.0.1/private', { connection }), /公开|内部/);
 });
+test('搜索和抓取返回明确失败时不计费，网络结果未知与其他DeepSeek工具保持各自处理规则', async () => {
+  for (const status of [500, 504]) {
+    const fetchImpl = async () => Response.json({ error: { message: 'upstream error' } }, { status });
+    await assert.rejects(deepseekApi.searchDeepSeekWeb('测试', { connection, fetchImpl }), error => error.upstreamRejected === true);
+    await assert.rejects(deepseekApi.fetchDeepSeekPage('https://93.184.216.34/article', { connection, fetchImpl }), error => error.upstreamRejected === true);
+    await assert.rejects(synthesizeDeepSeekSpeech({ text: '测试', voiceId: 'stella' }, { connection, fetchImpl }), error => error.upstreamRejected === false);
+  }
+});
 test('文件和语音表单通过实际网络库发送为multipart，保留purpose顺序与文件字节', async () => {
   const inspect = async (url, init) => {
     const request = new UndiciRequest(url, init);
