@@ -13,6 +13,7 @@ test('ZIP and encrypted backup roundtrip with binary and Unicode assets', async 
     const encrypted = path.join(directory, 'backup.vxb'), decoded = path.join(directory, 'archive.zip');
     const data = Buffer.from([0,255,16,10]);
     await encryptBackup(zipStream([{ name: 'SKILL.md', buffer: Buffer.from('# 测试技能') }, { name: 'assets/样本.bin', buffer: data }]), encrypted, 'correct-horse-battery');
+    assert.equal((await readFile(encrypted)).subarray(0, 8).toString(), 'VRELAY01');
     assert.ok(!(await readFile(encrypted)).includes(Buffer.from('测试技能')));
     await decryptBackup(encrypted, decoded, 'correct-horse-battery');
     const entries = await readZip(await readFile(decoded));

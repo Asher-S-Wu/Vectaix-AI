@@ -39,7 +39,7 @@ test('权限迁移直接清理旧数据并保留当前权限', async () => {
     assert.equal((await schedules.findOne({ name: 'removed' })).enabled, false);
     assert.equal(await memories.countDocuments(), 0);
     assert.deepEqual((await settings.findOne({ _id: insertedId })).permissions, { browser: true, notifications: false });
-    assert.equal(await migrations.countDocuments({ _id: 'huajuan-agent-v1' }), 1);
+    assert.equal(await migrations.countDocuments({ _id: 'vrelay-agent-v1' }), 1);
   } finally {
     await mongoose.disconnect();
     await mongo.stop();
