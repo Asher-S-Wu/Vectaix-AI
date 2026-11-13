@@ -8,7 +8,7 @@ const active = new Set(['queued','running','waiting_media','waiting_approval']);
 export default function TaskNotifications({userId}) {
   const pathname = usePathname();
   const { t } = useI18n();
-  const notify = useEffectEvent(task => new Notification(t("花卷任务更新", "Huajuan task update"), {body:task.status === "completed" ? t("任务已完成，打开对话查看结果。", "Task completed. Open the conversation to see the result.") : t("任务已结束，打开对话查看详情。", "Task ended. Open the conversation for details."), tag:task._id}));
+  const notify = useEffectEvent(task => new Notification(t("Vrelay AI任务更新", "Vrelay AI task update"), {body:task.status === "completed" ? t("任务已完成，打开对话查看结果。", "Task completed. Open the conversation to see the result.") : t("任务已结束，打开对话查看详情。", "Task ended. Open the conversation for details."), tag:task._id}));
   useEffect(()=>{
     if (!userId || !('Notification' in window)) return;
     let disposed = false, timer;
@@ -25,7 +25,7 @@ export default function TaskNotifications({userId}) {
           if (previous && active.has(previous) && !active.has(task.status)) {
             const notification = notify(task);
             // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- 重新挂载首页以加载通知指定的对话。
-            notification.onclick = () => { window.focus(); window.localStorage.setItem('vectaix-current-conversation',task.conversationId); window.location.assign('/'); notification.close(); };
+            notification.onclick = () => { window.focus(); window.localStorage.setItem('vrelay-current-conversation',task.conversationId); window.location.assign('/'); notification.close(); };
           }
           states.set(task._id,task.status);
         }

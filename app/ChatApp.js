@@ -24,7 +24,7 @@ const FONT_SIZE_CLASSES = { small: "text-size-small", medium: "text-size-medium"
 export default function ChatApp({ initialUser }) {
   const { t, localizeMessage } = useI18n();
   const toast = useToast();
-  const savedConversationRef = useRef(typeof window !== "undefined" ? window.localStorage.getItem("vectaix-current-conversation") : null);
+  const savedConversationRef = useRef(typeof window !== "undefined" ? window.localStorage.getItem("vrelay-current-conversation") : null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [conversations, setConversations] = useState([]);
   const [conversationsReady, setConversationsReady] = useState(false);
@@ -131,7 +131,7 @@ export default function ChatApp({ initialUser }) {
     previousView.current = view.pathname;
   }, [view.pathname, user, fetchSettings]);
   useEffect(() => {
-    document.title = helpOpen ? t('帮助文档 · 花卷', 'Help docs · Huajuan') : view.pathname === '/settings' ? t('设置 · 花卷', 'Settings · Huajuan') : t('花卷 · AI 工作助手', 'Huajuan · AI workspace');
+    document.title = helpOpen ? t('帮助文档 · Vrelay AI', 'Help docs · Vrelay AI') : view.pathname === '/settings' ? t('设置 · Vrelay AI', 'Settings · Vrelay AI') : t('Vrelay AI · AI 工作助手', 'Vrelay AI · AI workspace');
   }, [view.pathname, helpOpen, t]);
 
   const {
@@ -143,10 +143,10 @@ export default function ChatApp({ initialUser }) {
     currentConversationIdRef.current = currentConversationId;
     if (typeof window === "undefined") return;
     if (currentConversationId) {
-      window.localStorage.setItem("vectaix-current-conversation", currentConversationId);
+      window.localStorage.setItem("vrelay-current-conversation", currentConversationId);
       return;
     }
-    window.localStorage.removeItem("vectaix-current-conversation");
+    window.localStorage.removeItem("vrelay-current-conversation");
   }, [currentConversationId]);
 
   useEffect(() => {

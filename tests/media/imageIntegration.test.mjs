@@ -21,7 +21,7 @@ let Task, TaskEvent, Conversation, readStoredFileBuffer;
 
 test.before(async () => {
   database = await MongoMemoryServer.create();
-  directory = await mkdtemp(path.join(os.tmpdir(), 'vectaix-images-'));
+  directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-images-'));
   process.env.MONGO_URI = database.getUri();
   process.env.STORAGE_ROOT = directory;
   process.env.MICU_OPENAI_IMAGE_API_KEY = 'test-image-key';

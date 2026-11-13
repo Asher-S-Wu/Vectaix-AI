@@ -10,7 +10,7 @@ const service = await import('../../lib/server/models/service.js');
 const { DEFAULT_MODEL_SETTINGS } = await import('../../lib/server/models/config.js');
 const { default: PlatformSettings } = await import('../../models/PlatformSettings.js');
 const userId = new mongoose.Types.ObjectId();
-const settings = { ...DEFAULT_MODEL_SETTINGS, baseUrl: 'https://models.example.com/v1', modelId: 'huajuan-agent', displayName: '花卷', apiKey: 'admin-secret-key', pricing: { inputPerMillion: 1, cachedInputPerMillion: .2, outputPerMillion: 3 } };
+const settings = { ...DEFAULT_MODEL_SETTINGS, baseUrl: 'https://models.example.com/v1', modelId: 'vrelay-agent', displayName: 'Vrelay AI', apiKey: 'admin-secret-key', pricing: { inputPerMillion: 1, cachedInputPerMillion: .2, outputPerMillion: 3 } };
 test.after(async () => { await mongoose.disconnect(); await mongo.stop(); });
 
 test('未设置模型时目录为空，执行任务明确要求管理员设置', async () => {
@@ -30,7 +30,7 @@ test('管理员设置持久化并全局生效，密钥加密且从全部公开�
   assert.equal(connection.provider.apiKey, settings.apiKey);
   assert.equal(connection.model.id, settings.modelId);
   assert.equal(connection.provider.protocol, 'responses');
-  assert.equal(connection.model.name, '花卷');
+  assert.equal(connection.model.name, 'Vrelay AI');
   const publicModels = await service.getPublicModels();
   assert.equal(publicModels.models.length, 1);
   assert.equal(publicModels.models[0].baseUrl, undefined);

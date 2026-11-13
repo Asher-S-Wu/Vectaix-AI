@@ -16,44 +16,44 @@
 .mascot:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 .art, .art > svg { display: block; }
 .art > svg { overflow: visible; }
-.art :global(.huajuan-body), .art :global(.huajuan-bounce) {
+.art :global(.vrelay-body), .art :global(.vrelay-bounce) {
   transform-box: view-box;
   transform-origin: 40px 65px;
 }
-.art :global(.huajuan-eyes), .art :global(.huajuan-shadow) {
+.art :global(.vrelay-eyes), .art :global(.vrelay-shadow) {
   transform-box: fill-box;
   transform-origin: center;
 }
-.art :global(.huajuan-smile) { transform-box: fill-box; transform-origin: center top; }
+.art :global(.vrelay-smile) { transform-box: fill-box; transform-origin: center top; }
 .art [data-mascot-detail] { transform-box: fill-box; transform-origin: center; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .art :global(.huajuan-body) { animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
-  .art :global(.huajuan-eyes) { animation: blink 7.4s ease-in-out infinite; }
-  .art :global(.huajuan-shadow) { animation: rest-shadow 5.6s ease-in-out infinite; }
+  .art :global(.vrelay-body) { animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+  .art :global(.vrelay-eyes) { animation: blink 7.4s ease-in-out infinite; }
+  .art :global(.vrelay-shadow) { animation: rest-shadow 5.6s ease-in-out infinite; }
 
-  .mascot[data-huajuan-variant=welcome] :global(.huajuan-body) { animation-name: welcome-sway; animation-duration: 5.6s; }
-  .mascot[data-huajuan-variant=chat] :global(.huajuan-body) { animation-name: ponder; animation-duration: 6.8s; }
-  .mascot[data-huajuan-variant=login] :global(.huajuan-body) { animation-name: peek; animation-duration: 5.2s; }
-  .mascot[data-huajuan-variant=register] :global(.huajuan-body) { animation-name: delight; animation-duration: 4.6s; }
-  .mascot[data-huajuan-variant=studio] :global(.huajuan-body) { animation-name: survey; animation-duration: 7s; }
-  .mascot[data-huajuan-variant=image] :global(.huajuan-body) { animation-name: paint; animation-duration: 4.8s; }
-  .mascot[data-huajuan-variant=audio] :global(.huajuan-body) { animation-name: groove; animation-duration: 3.2s; }
-  .mascot[data-huajuan-variant=settings] :global(.huajuan-body) { animation-name: tinker; animation-duration: 5s; }
-  .mascot[data-huajuan-variant=general] :global(.huajuan-body) { animation-name: sunrise; animation-duration: 6s; }
-  .mascot[data-huajuan-variant=assistant] :global(.huajuan-body) { animation-name: read; animation-duration: 6.4s; }
-  .mascot[data-huajuan-variant=connections] :global(.huajuan-body) { animation-name: connect; animation-duration: 4.4s; }
-  .mascot[data-huajuan-variant=browser] :global(.huajuan-body) { animation-name: inspect; animation-duration: 6.2s; }
-  .mascot[data-huajuan-variant=files] :global(.huajuan-body) { animation-name: cuddle; animation-duration: 5.8s; }
-  .mascot[data-huajuan-variant=backups] :global(.huajuan-body) { animation-name: pack; animation-duration: 5.4s; }
-  .mascot[data-huajuan-variant=permissions] :global(.huajuan-body) { animation-name: guard; animation-duration: 6.6s; }
-  .mascot[data-huajuan-variant=usage] :global(.huajuan-body) { animation-name: chart; animation-duration: 5s; }
-  .mascot[data-huajuan-variant=models] :global(.huajuan-body) { animation-name: calibrate; animation-duration: 6s; }
-  .mascot[data-huajuan-variant=skills] :global(.huajuan-body) { animation-name: magic; animation-duration: 4.8s; }
-  .mascot[data-huajuan-variant=sandbox] :global(.huajuan-body) { animation-name: type; animation-duration: 3.6s; }
-  .mascot[data-huajuan-variant=media] :global(.huajuan-body) { animation-name: direct; animation-duration: 5.2s; }
-  .mascot[data-huajuan-variant=users] :global(.huajuan-body) { animation-name: gather; animation-duration: 5.6s; }
-  .mascot[data-huajuan-variant=help] :global(.huajuan-body) { animation-name: guide-read; animation-duration: 7.2s; }
+  .mascot[data-vrelay-variant=welcome] :global(.vrelay-body) { animation-name: welcome-sway; animation-duration: 5.6s; }
+  .mascot[data-vrelay-variant=chat] :global(.vrelay-body) { animation-name: ponder; animation-duration: 6.8s; }
+  .mascot[data-vrelay-variant=login] :global(.vrelay-body) { animation-name: peek; animation-duration: 5.2s; }
+  .mascot[data-vrelay-variant=register] :global(.vrelay-body) { animation-name: delight; animation-duration: 4.6s; }
+  .mascot[data-vrelay-variant=studio] :global(.vrelay-body) { animation-name: survey; animation-duration: 7s; }
+  .mascot[data-vrelay-variant=image] :global(.vrelay-body) { animation-name: paint; animation-duration: 4.8s; }
+  .mascot[data-vrelay-variant=audio] :global(.vrelay-body) { animation-name: groove; animation-duration: 3.2s; }
+  .mascot[data-vrelay-variant=settings] :global(.vrelay-body) { animation-name: tinker; animation-duration: 5s; }
+  .mascot[data-vrelay-variant=general] :global(.vrelay-body) { animation-name: sunrise; animation-duration: 6s; }
+  .mascot[data-vrelay-variant=assistant] :global(.vrelay-body) { animation-name: read; animation-duration: 6.4s; }
+  .mascot[data-vrelay-variant=connections] :global(.vrelay-body) { animation-name: connect; animation-duration: 4.4s; }
+  .mascot[data-vrelay-variant=browser] :global(.vrelay-body) { animation-name: inspect; animation-duration: 6.2s; }
+  .mascot[data-vrelay-variant=files] :global(.vrelay-body) { animation-name: cuddle; animation-duration: 5.8s; }
+  .mascot[data-vrelay-variant=backups] :global(.vrelay-body) { animation-name: pack; animation-duration: 5.4s; }
+  .mascot[data-vrelay-variant=permissions] :global(.vrelay-body) { animation-name: guard; animation-duration: 6.6s; }
+  .mascot[data-vrelay-variant=usage] :global(.vrelay-body) { animation-name: chart; animation-duration: 5s; }
+  .mascot[data-vrelay-variant=models] :global(.vrelay-body) { animation-name: calibrate; animation-duration: 6s; }
+  .mascot[data-vrelay-variant=skills] :global(.vrelay-body) { animation-name: magic; animation-duration: 4.8s; }
+  .mascot[data-vrelay-variant=sandbox] :global(.vrelay-body) { animation-name: type; animation-duration: 3.6s; }
+  .mascot[data-vrelay-variant=media] :global(.vrelay-body) { animation-name: direct; animation-duration: 5.2s; }
+  .mascot[data-vrelay-variant=users] :global(.vrelay-body) { animation-name: gather; animation-duration: 5.6s; }
+  .mascot[data-vrelay-variant=help] :global(.vrelay-body) { animation-name: guide-read; animation-duration: 7.2s; }
 
   .art [data-mascot-prop=welcome] { animation: wave 5.6s ease-in-out infinite; }
   .art [data-mascot-prop=chat] [data-mascot-detail=thought] { animation: thinking-dot 3.4s ease-in-out infinite; }
@@ -81,14 +81,14 @@
   .art [data-mascot-prop=users] [data-mascot-detail=person-right] { animation: friend-right 5.6s ease-in-out infinite; }
   .art [data-mascot-prop=help] [data-mascot-detail=guide-page] { animation: guide-page 7.2s ease-in-out infinite; }
 
-  .greeting :global(.huajuan-bounce) { animation: hop 1.1s ease-in-out; }
-  .greeting :global(.huajuan-smile) { animation: smile 1.1s ease-in-out; }
-  .mascot[data-huajuan-variant=chat] .greeting :global(.huajuan-bounce),
-  .mascot[data-huajuan-variant=assistant] .greeting :global(.huajuan-bounce) { animation-name: agree; }
-  .mascot[data-huajuan-variant=image] .greeting :global(.huajuan-bounce),
-  .mascot[data-huajuan-variant=studio] .greeting :global(.huajuan-bounce) { animation-name: flourish; }
-  .mascot[data-huajuan-variant=audio] .greeting :global(.huajuan-bounce) { animation-name: dance; }
-  .mascot[data-huajuan-variant=permissions] .greeting :global(.huajuan-bounce) { animation-name: salute; }
+  .greeting :global(.vrelay-bounce) { animation: hop 1.1s ease-in-out; }
+  .greeting :global(.vrelay-smile) { animation: smile 1.1s ease-in-out; }
+  .mascot[data-vrelay-variant=chat] .greeting :global(.vrelay-bounce),
+  .mascot[data-vrelay-variant=assistant] .greeting :global(.vrelay-bounce) { animation-name: agree; }
+  .mascot[data-vrelay-variant=image] .greeting :global(.vrelay-bounce),
+  .mascot[data-vrelay-variant=studio] .greeting :global(.vrelay-bounce) { animation-name: flourish; }
+  .mascot[data-vrelay-variant=audio] .greeting :global(.vrelay-bounce) { animation-name: dance; }
+  .mascot[data-vrelay-variant=permissions] .greeting :global(.vrelay-bounce) { animation-name: salute; }
 }
 
 @keyframes welcome-sway { 0%, 100% { transform: rotate(-1deg); } 50% { transform: translateY(-1.5px) rotate(2deg) scale(1.01, 1.02); } }
@@ -149,5 +149,5 @@
 @keyframes salute { 0%, 100% { transform: scale(1); } 35%, 65% { transform: translateY(-3px) scale(.97, 1.04); } 80% { transform: scale(1.03, .98); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .mascot:active :global(.huajuan-cheeks) { opacity: .5; }
+  .mascot:active :global(.vrelay-cheeks) { opacity: .5; }
 }

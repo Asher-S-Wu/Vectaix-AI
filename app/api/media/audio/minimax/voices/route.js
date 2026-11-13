@@ -72,7 +72,7 @@ async function POSTHandler(request) {
     await assertMediaWriteLeaseActive(lease);
     const needNoiseReduction = options.needNoiseReduction === "true";
     const needVolumeNormalization = options.needVolumeNormalization === "true";
-    const upstream = await createMiniMaxVoice({ voiceId: `Vectaix${crypto.randomUUID().replaceAll("-", "")}`, sample, needNoiseReduction, needVolumeNormalization, signal: request.signal });
+    const upstream = await createMiniMaxVoice({ voiceId: `Vrelay${crypto.randomUUID().replaceAll("-", "")}`, sample, needNoiseReduction, needVolumeNormalization, signal: request.signal });
     createdVoiceId = upstream.voiceId;
     await assertMediaWriteLeaseActive(lease);
     const record = await MiniMaxVoice.create({

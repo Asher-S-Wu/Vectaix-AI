@@ -1,4 +1,6 @@
-# 花卷 · Huajuan
+# Vrelay AI
+
+[GitHub](https://github.com/Asher-S-Wu/Vrelay-AI)
 
 計画、ツールの実行、資料調査、文書作成を行う Agent ワークスペースです。管理者は `/admin` でモデル接続、Skills CLI による共有スキル、画像・音声サービスを管理します。
 

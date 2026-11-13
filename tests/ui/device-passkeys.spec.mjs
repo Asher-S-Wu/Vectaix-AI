@@ -42,7 +42,7 @@ test('mobile settings stays reachable',{timeout:60000},async()=>{
 test('stopping reply playback aborts a pending speech request',{timeout:60000},async()=>{
  const {context,page}=await session();let release;
  const pending=new Promise(resolve=>{release=resolve;});await page.route('**/api/voice/speak',async route=>{await pending;await route.fulfill({status:503,contentType:'application/json',body:'{"error":"测试未连接语音服务"}'}).catch(()=>{});});
- try{await context.addInitScript(id=>localStorage.setItem('vectaix-current-conversation',id),String(conversationId));await chat(page);await page.getByRole('button',{name:'朗读回复',exact:true}).click();await page.getByRole('button',{name:'停止朗读',exact:true}).waitFor();const aborted=page.waitForEvent('requestfailed',r=>r.url().endsWith('/api/voice/speak'));await page.getByRole('button',{name:'停止朗读',exact:true}).click();await aborted;await page.getByRole('button',{name:'朗读回复',exact:true}).waitFor();}finally{release();await context.close();}
+ try{await context.addInitScript(id=>localStorage.setItem('vrelay-current-conversation',id),String(conversationId));await chat(page);await page.getByRole('button',{name:'朗读回复',exact:true}).click();await page.getByRole('button',{name:'停止朗读',exact:true}).waitFor();const aborted=page.waitForEvent('requestfailed',r=>r.url().endsWith('/api/voice/speak'));await page.getByRole('button',{name:'停止朗读',exact:true}).click();await aborted;await page.getByRole('button',{name:'朗读回复',exact:true}).waitFor();}finally{release();await context.close();}
 });
 
 test('canceling passkey device authorization leaves no credential registered',{timeout:60000},async()=>{

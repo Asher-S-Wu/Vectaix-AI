@@ -11,7 +11,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 
-const directory = await mkdtemp(path.join(os.tmpdir(), 'vectaix-deletion-tests-'));
+const directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-deletion-tests-'));
 process.env.STORAGE_ROOT = directory;
 process.env.MONGO_URI = 'mongodb://127.0.0.1/test';
 process.env.APP_SECRETS_KEY = randomBytes(32).toString('base64');
@@ -27,7 +27,7 @@ const backups = await import('../../lib/server/backups/service.js');
 const { default: BackupSchedule } = await import('../../models/BackupSchedule.js');
 let database;
 test.before(async () => { database = await MongoMemoryServer.create(); await mongoose.connect(database.getUri()); global.mongoose.conn = mongoose; });
-test.after(async () => { clearInterval(globalThis.__vectaixWorkbench?.timer); await mongoose.disconnect(); await database.stop(); await rm(directory, { recursive: true, force: true }); });
+test.after(async () => { clearInterval(globalThis.__vrelayWorkbench?.timer); await mongoose.disconnect(); await database.stop(); await rm(directory, { recursive: true, force: true }); });
 const id = () => String(new mongoose.Types.ObjectId());
 const attachment = file => ({ fileData: { fileId: file.fileId, url: `/api/files/${file.fileId}` } });
 const makeFile = (userId, ownerType, ownerId) => createStoredFile({ userId, input: Buffer.from('referenced bytes'), originalName: 'shared.txt', mimeType: 'text/plain', extension: 'txt', category: 'document', kind: ownerType === 'project' ? 'project-document' : 'task-artifact', ownerType, ownerId });

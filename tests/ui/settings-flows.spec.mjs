@@ -8,7 +8,7 @@ async function withPage(run, ip) {
   const browser = await chromium.launch();
   const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 900 }, extraHTTPHeaders: { 'x-forwarded-for': ip } });
   try {
-    assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { email: 'admin@example.test', password: 'Vectaix-Test-2026!' } })).status(), 200);
+    assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { email: 'admin@example.test', password: 'Vrelay-Test-2026!' } })).status(), 200);
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     const errors = [];
@@ -20,7 +20,7 @@ async function withPage(run, ip) {
 
 test('默认头像按账号固定分配，上传图片后保留自定义头像，移除后恢复原头像', { timeout: 45000 }, async () => {
   await withPage(async (page, context) => {
-    const registration = await context.request.post(`${base}/api/auth/register`, { data: { email: `avatar-${Date.now()}@example.test`, password: 'Vectaix-Test-2026!', confirmPassword: 'Vectaix-Test-2026!' } });
+    const registration = await context.request.post(`${base}/api/auth/register`, { data: { email: `avatar-${Date.now()}@example.test`, password: 'Vrelay-Test-2026!', confirmPassword: 'Vrelay-Test-2026!' } });
     assert.equal(registration.status(), 200);
     const settings = (await (await context.request.get(`${base}/api/settings`)).json()).settings;
     const defaultAvatar = settings.avatar;
@@ -91,7 +91,7 @@ test('模板弹窗支持键盘应用模板，保存期间阻止重复创建', { 
   await withPage(async page => {
     let release = () => {};
     let creates = 0;
-    const settings = { nickname: '', avatar: null, avatarFileId: null, chatSystemPrompt: '原指令', systemPrompts: [{ _id: '507f1f77bcf86cd799439012', name: '精简回复', content: '先说结论' }], assistant: { name: '花卷', language: 'auto', style: '', instructions: '', avatarFileId: null }, appearance: { themeMode: 'system', fontSize: 'medium', completionSoundVolume: 50 }, permissions: { notifications: false, browser: false, externalTools: false } };
+    const settings = { nickname: '', avatar: null, avatarFileId: null, chatSystemPrompt: '原指令', systemPrompts: [{ _id: '507f1f77bcf86cd799439012', name: '精简回复', content: '先说结论' }], assistant: { name: 'Vrelay AI', language: 'auto', style: '', instructions: '', avatarFileId: null }, appearance: { themeMode: 'system', fontSize: 'medium', completionSoundVolume: 50 }, permissions: { notifications: false, browser: false, externalTools: false } };
     await page.route('**/api/settings', async route => {
       if (route.request().method() === 'POST') { creates++; await new Promise(resolve => { release = resolve; }); }
       await route.fulfill({ json: { settings } });

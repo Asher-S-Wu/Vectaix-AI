@@ -19,7 +19,7 @@ let mongo, directory, userId, token, POST, Conversation, Transaction, call;
 
 test.before(async () => {
   mongo = await MongoMemoryServer.create();
-  directory = await mkdtemp(path.join(os.tmpdir(), 'vectaix-image-chat-'));
+  directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-image-chat-'));
   process.env.MONGO_URI = mongo.getUri();
   process.env.STORAGE_ROOT = directory;
   process.env.MICU_OPENAI_IMAGE_API_KEY = 'test-only';

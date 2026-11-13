@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 
-const directory = await mkdtemp(path.join(os.tmpdir(), 'vectaix-resource-tests-'));
+const directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-resource-tests-'));
 process.env.STORAGE_ROOT = directory; process.env.MONGO_URI = 'mongodb://127.0.0.1/test'; process.env.APP_SECRETS_KEY = randomBytes(32).toString('base64');
 const { default: WorkbenchSkill } = await import('../../models/WorkbenchSkill.js');
 const { default: SkillAsset } = await import('../../models/SkillAsset.js');

@@ -40,7 +40,7 @@ test('校验音色、长度、格式、采样率、语速、音量、语调和�
   for (const invalid of [{ voiceId: ' ' }, { voiceId: 'a\u0000b' }, { text: '字'.repeat(10001) }, { speed: 0.4 }, { speed: 2.1 }, { volume: 0 }, { volume: 11 }, { pitch: 13 }, { pitch: 0.5 }, { format: 'flac' }, { sampleRate: 48000 }, { bitrate: 96000 }, { emotion: 'whisper' }, { languageBoost: 'Klingon' }, { soundEffect: 'echo' }, { textNormalization: true }, { model: 'speech-02-hd' }]) {
     assert.throws(() => parseMiniMaxSpeechInput({ ...input, ...invalid }), { status: 400 }, JSON.stringify(invalid));
   }
-  for (const id of ['male-qn-qingse', 'Chinese (Mandarin)_Lyrical_Voice', 'moss_audio_ce44fc67-7ce3-11f0-8de5-96e35d26fb85', 'hindi_female_2_v1', 'Vectaix0123456789abcdef0123456789abcdef']) {
+  for (const id of ['male-qn-qingse', 'Chinese (Mandarin)_Lyrical_Voice', 'moss_audio_ce44fc67-7ce3-11f0-8de5-96e35d26fb85', 'hindi_female_2_v1', 'Vrelay0123456789abcdef0123456789abcdef']) {
     assert.equal(parseMiniMaxSpeechInput({ ...input, voiceId: id }).voiceId, id);
   }
   assert.equal(parseMiniMaxSpeechInput({ ...input, voiceId: 'Santa_Claus ' }).voiceId, 'Santa_Claus');
@@ -140,11 +140,11 @@ test('删除接口明确返回音色不存在时完成删除，其他参数错�
     voice_id: '', description: null, created_time: '',
     base_resp: { status_code: 2013, status_msg: 'invalid params, voice_id does not exist' },
   }));
-  await deleteMiniMaxVoice('VectaixAlreadyDeleted');
+  await deleteMiniMaxVoice('VrelayAlreadyDeleted');
   upstream.mock.mockImplementation(async () => Response.json({ base_resp: { status_code: 2054, status_msg: 'voice id not exist' } }));
-  await deleteMiniMaxVoice('VectaixAlreadyDeleted');
+  await deleteMiniMaxVoice('VrelayAlreadyDeleted');
   upstream.mock.mockImplementation(async () => Response.json({ base_resp: { status_code: 2013, status_msg: 'invalid params, voice_type is invalid' } }));
-  await assert.rejects(deleteMiniMaxVoice('VectaixAlreadyDeleted'), { status: 400, code: 'MINIMAX_2013' });
+  await assert.rejects(deleteMiniMaxVoice('VrelayAlreadyDeleted'), { status: 400, code: 'MINIMAX_2013' });
   upstream.mock.mockImplementation(async () => Response.json({ base_resp: { status_code: 2013, status_msg: 'invalid params, voice_id does not exist' } }));
   await assert.rejects(synthesizeMiniMaxSpeech(input), { status: 400, code: 'MINIMAX_2013' });
 });
@@ -162,38 +162,38 @@ test('声音复刻先上传样本，再用原样的大整数文件编号调用�
     assert.equal(url, 'https://api.minimax.cn/v1/voice_clone');
     assert.match(options.body, /^\{"file_id":12345678901234567890,/);
     const body = JSON.parse(options.body);
-    assert.equal(body.voice_id, 'Vectaix0123456789abcdef');
+    assert.equal(body.voice_id, 'Vrelay0123456789abcdef');
     assert.equal(body.need_noise_reduction, true);
     assert.equal(body.need_volume_normalization, false);
     assert.equal(body.text, undefined);
     return ok({ input_sensitive: false, input_sensitive_type: 0, demo_audio: '' });
   });
-  const result = await createMiniMaxVoice({ voiceId: 'Vectaix0123456789abcdef', sample: new File(['sample'], 'sample.wav'), needNoiseReduction: true, needVolumeNormalization: false });
-  assert.equal(result.voiceId, 'Vectaix0123456789abcdef');
+  const result = await createMiniMaxVoice({ voiceId: 'Vrelay0123456789abcdef', sample: new File(['sample'], 'sample.wav'), needNoiseReduction: true, needVolumeNormalization: false });
+  assert.equal(result.voiceId, 'Vrelay0123456789abcdef');
   assert.equal(calls.length, 2);
 });
 
 test('复刻样本命中风控或账户未认证时拒绝创建', async t => {
   const upload = () => new Response('{"file":{"file_id":42},"base_resp":{"status_code":0}}');
   const upstream = t.mock.method(globalThis, 'fetch', async url => url.endsWith('/upload') ? upload() : ok({ input_sensitive: { type: 2 } }));
-  await assert.rejects(createMiniMaxVoice({ voiceId: 'Vectaix0123456789', sample: new File(['x'], 'a.mp3'), needNoiseReduction: false, needVolumeNormalization: false }), { status: 400, message: /安全审核/ });
+  await assert.rejects(createMiniMaxVoice({ voiceId: 'Vrelay0123456789', sample: new File(['x'], 'a.mp3'), needNoiseReduction: false, needVolumeNormalization: false }), { status: 400, message: /安全审核/ });
   upstream.mock.mockImplementation(async url => url.endsWith('/upload') ? upload() : Response.json({ base_resp: { status_code: 2038 } }));
-  await assert.rejects(createMiniMaxVoice({ voiceId: 'Vectaix0123456789', sample: new File(['x'], 'a.mp3'), needNoiseReduction: false, needVolumeNormalization: false }), { status: 403, message: /实名认证/ });
+  await assert.rejects(createMiniMaxVoice({ voiceId: 'Vrelay0123456789', sample: new File(['x'], 'a.mp3'), needNoiseReduction: false, needVolumeNormalization: false }), { status: 403, message: /实名认证/ });
 });
 
 test('读取系统音色和已激活的复刻音色，删除复刻音色', async t => {
   const upstream = t.mock.method(globalThis, 'fetch', async (url, options) => {
     const body = JSON.parse(options.body);
     if (url.endsWith('/v1/delete_voice')) {
-      assert.deepEqual(body, { voice_type: 'voice_cloning', voice_id: 'Vectaix0123456789' });
-      return ok({ voice_id: 'Vectaix0123456789' });
+      assert.deepEqual(body, { voice_type: 'voice_cloning', voice_id: 'Vrelay0123456789' });
+      return ok({ voice_id: 'Vrelay0123456789' });
     }
     if (body.voice_type === 'system') return ok({ system_voice: [{ voice_id: voiceId, voice_name: '新闻女声', description: ['专业播音腔'] }, { voice_id: 'Santa_Claus ', voice_name: null, description: null }] });
     return ok({ voice_cloning: null });
   });
   assert.deepEqual((await listMiniMaxVoices('system')).map(voice => voice.voice_id), [voiceId, 'Santa_Claus']);
   assert.deepEqual(await listMiniMaxVoices('voice_cloning'), []);
-  await deleteMiniMaxVoice('Vectaix0123456789');
+  await deleteMiniMaxVoice('Vrelay0123456789');
   upstream.mock.mockImplementation(async () => ok({ system_voice: [{ voice_id: 42 }] }));
   await assert.rejects(listMiniMaxVoices('system'), /音色信息有误/);
 });

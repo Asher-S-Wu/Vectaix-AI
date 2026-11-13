@@ -8,7 +8,7 @@ for (const locale of ['zh-CN', 'en-US']) test(`管理员保存并测试云端沙
   const browser = await chromium.launch();
   const context = await browser.newContext({ locale, viewport: { width: locale === 'zh-CN' ? 1280 : 390, height: 900 }, colorScheme: locale === 'zh-CN' ? 'light' : 'dark', extraHTTPHeaders: { 'x-forwarded-for': locale === 'zh-CN' ? '192.0.2.191' : '192.0.2.192' } });
   try {
-    assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { email: 'admin@example.test', password: 'Vectaix-Test-2026!' } })).status(), 200);
+    assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { email: 'admin@example.test', password: 'Vrelay-Test-2026!' } })).status(), 200);
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));

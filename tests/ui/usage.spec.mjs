@@ -15,7 +15,7 @@ test('usage logs endpoint and settings page return data instead of an HTML 404',
     assert.equal(anonymousMonth.status(), 401);
 
     const login = await context.request.post(`${base}/api/auth/login`, {
-      data: { email: 'member@example.test', password: 'Vectaix-Test-2026!' },
+      data: { email: 'member@example.test', password: 'Vrelay-Test-2026!' },
     });
     assert.equal(login.status(), 200);
     const month = await context.request.get(`${base}/api/usage/current-month`);
@@ -51,7 +51,7 @@ test('usage logs endpoint and settings page return data instead of an HTML 404',
     assert.equal(typeof payload.summary.costCny, 'number');
     assert.ok(Array.isArray(payload.monthly));
     assert.equal(await page.getByText('积分与费率', { exact: true }).count(), 0);
-    const adminLogin = await context.request.post(`${base}/api/auth/login`, {data:{email:'admin@example.test',password:'Vectaix-Test-2026!'}});
+    const adminLogin = await context.request.post(`${base}/api/auth/login`, {data:{email:'admin@example.test',password:'Vrelay-Test-2026!'}});
     assert.equal(adminLogin.status(),200);
     await page.goto(`${base}/settings?section=usage`);
     await page.getByRole('link',{name:'管理后台',exact:true}).waitFor();

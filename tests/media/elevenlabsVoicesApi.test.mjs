@@ -16,7 +16,7 @@ let workAsyncStorage, workUnitAsyncStorage, RequestCookies;
 
 test.before(async () => {
   database = await MongoMemoryServer.create();
-  directory = await mkdtemp(path.join(os.tmpdir(), "vectaix-elevenlabs-voices-"));
+  directory = await mkdtemp(path.join(os.tmpdir(), "vrelay-elevenlabs-voices-"));
   process.env.MONGO_URI = database.getUri();
   process.env.STORAGE_ROOT = directory;
   process.env.ELEVENLABS_API_KEY = "test-elevenlabs-voices-key";

@@ -4,7 +4,7 @@ import { chromium } from 'playwright-chromium';
 const base = 'http://localhost:3100';
 
 async function login(context, email) {
-  assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { email, password: 'Vectaix-Test-2026!' } })).status(), 200);
+  assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { email, password: 'Vrelay-Test-2026!' } })).status(), 200);
 }
 
 test('普通用户可用对话与 Media，管理后台和全局配置仅对管理员开放', { timeout: 120000 }, async () => {

@@ -4,7 +4,7 @@ import { chromium } from 'playwright-chromium';
 import { mkdir } from 'node:fs/promises';
 
 const base = 'http://localhost:3100';
-const themeKey = 'vectaix_ui_themeMode';
+const themeKey = 'vrelay_ui_themeMode';
 const screenshots = 'logs/i18n-screenshots';
 let requestId = 0;
 
@@ -15,7 +15,7 @@ async function withPage(options, run, authenticated = false) {
   context.setDefaultNavigationTimeout(30000);
   try {
     if (authenticated) {
-      const response = await context.request.post(`${base}/api/auth/login`, { data: { email: 'admin@example.test', password: 'Vectaix-Test-2026!' } });
+      const response = await context.request.post(`${base}/api/auth/login`, { data: { email: 'admin@example.test', password: 'Vrelay-Test-2026!' } });
       assert.equal(response.status(), 200);
     }
     const page = await context.newPage();
@@ -29,7 +29,7 @@ async function withPage(options, run, authenticated = false) {
 test('首次访问自动识别中英文，手选语言刷新后保持，登录报错按语言显示', { timeout: 120000 }, async () => {
   for (const locale of ['zh-CN', 'en-US']) await withPage({ locale }, async page => {
     await page.goto(base);
-    await page.getByRole('heading', { name: locale === 'en-US' ? 'Sign in to Huajuan' : '登录花卷', exact: true }).waitFor();
+    await page.getByRole('heading', { name: locale === 'en-US' ? 'Sign in to Vrelay AI' : '登录Vrelay AI', exact: true }).waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), locale);
     const { status, payload } = await page.evaluate(async () => {
       const response = await fetch('/api/admin/models');
@@ -39,9 +39,9 @@ test('首次访问自动识别中英文，手选语言刷新后保持，登录�
     assert.equal(/[\p{Script=Han}]/u.test(payload.error), locale === 'zh-CN');
     await page.getByRole('group', { name: locale === 'en-US' ? 'Interface language' : '界面语言' }).getByRole('button', { name: locale === 'en-US' ? '中文' : 'English', exact: true }).click();
     await page.reload();
-    await page.getByRole('heading', { name: locale === 'en-US' ? '登录花卷' : 'Sign in to Huajuan', exact: true }).waitFor();
+    await page.getByRole('heading', { name: locale === 'en-US' ? '登录Vrelay AI' : 'Sign in to Vrelay AI', exact: true }).waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), locale === 'en-US' ? 'zh-CN' : 'en-US');
-    assert.match(await page.title(), locale === 'en-US' ? /花卷/ : /Huajuan/);
+    assert.match(await page.title(), locale === 'en-US' ? /Vrelay AI/ : /Vrelay AI/);
   });
 });
 
@@ -63,7 +63,7 @@ test('英文覆盖所有设置与管理页面，保留中文用户内容，桌�
       const han = await page.locator('body').innerText();
       const displaysFileNames = ['/settings?section=files', '/settings?section=usage'].includes(route);
       const interfaceText = displaysFileNames ? userNames.reduce((text, name) => text.replaceAll(name, ''), han) : han;
-      assert.equal(/[\p{Script=Han}]/u.test(interfaceText.replaceAll('中文', '').replaceAll('花卷', '')), false, `${route}: ${han}`);
+      assert.equal(/[\p{Script=Han}]/u.test(interfaceText.replaceAll('中文', '').replaceAll('Vrelay AI', '')), false, `${route}: ${han}`);
       if (route === '/settings?section=files') assert.ok(await page.getByText(filename, { exact: true }).count() > 0, '界面语言切换后保留用户的中文文件名');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route);
     }
@@ -149,7 +149,7 @@ test('登录表单正常提交，已显示的提示随语言切换', { timeout: 
   await withPage({ locale: 'en-US', reducedMotion: 'reduce' }, async page => {
     await page.goto(base);
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill('admin@example.test');
-    await page.getByLabel('Password', { exact: true }).fill('Vectaix-Test-2026!');
+    await page.getByLabel('Password', { exact: true }).fill('Vrelay-Test-2026!');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.locator('.toast-text').getByText('Signed in', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Switch to 中文' }).click();

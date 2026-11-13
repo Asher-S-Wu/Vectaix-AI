@@ -13,7 +13,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 
 test('production API installs a GitHub skill with the real Skills CLI', { timeout: 180000 }, async () => {
   const database = await MongoMemoryServer.create();
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'vectaix-production-skills-'));
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-production-skills-'));
   const connection = await mongoose.createConnection(database.getUri()).asPromise();
   let server;
   let stopped;
@@ -84,7 +84,7 @@ test('production API installs a GitHub skill with the real Skills CLI', { timeou
     if (stopped) await stopped;
     await connection.close();
     await database.stop();
-    assert.ok(directory.startsWith(path.join(os.tmpdir(), 'vectaix-production-skills-')));
+    assert.ok(directory.startsWith(path.join(os.tmpdir(), 'vrelay-production-skills-')));
     await rm(directory, { recursive: true, force: true });
   }
 });

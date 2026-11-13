@@ -17,7 +17,7 @@ async function withPage({ role, ip, viewport = { width: 1280, height: 900 } }, r
   try {
     if (role) {
       const response = await context.request.post(`${base}/api/auth/login`, {
-        data: { email: `${role}@example.test`, password: 'Vectaix-Test-2026!' },
+        data: { email: `${role}@example.test`, password: 'Vrelay-Test-2026!' },
       });
       assert.equal(response.status(), 200, `${role} sign-in`);
     }
@@ -51,7 +51,7 @@ test('帮助文档要求登录，普通用户的 HTML 和 RSC 响应隔离管理
   await withPage({ ip: '192.0.2.175' }, async page => {
     await page.goto(`${base}/help`, { waitUntil: 'networkidle' });
     assert.equal(new URL(page.url()).pathname, '/');
-    await page.getByRole('heading', { name: '登录花卷', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '登录Vrelay AI', exact: true }).waitFor();
   });
 
   await withPage({ role: 'admin', ip: '192.0.2.177' }, async (page, context) => {
@@ -87,7 +87,7 @@ test('帮助文档要求登录，普通用户的 HTML 和 RSC 响应隔离管理
     const topics = page.getByRole('navigation', { name: '帮助目录', exact: true });
     assert.equal(await topics.getByRole('link', { name: '模型服务', exact: true }).count(), 0);
     assert.equal(await topics.getByRole('link', { name: '用户管理', exact: true }).count(), 0);
-    await page.getByRole('button', { name: '和花卷打个招呼', exact: true }).waitFor();
+    await page.getByRole('button', { name: '和Vrelay AI打个招呼', exact: true }).waitFor();
   });
 });
 
@@ -128,7 +128,7 @@ test('中英文覆盖目录、正文和搜索，搜索结果定位文章并给�
     const search = page.getByRole('searchbox', { name: 'Search help docs', exact: true });
     await search.fill('voice');
     await page.getByRole('heading', { name: 'Search results', exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Say hello to Huajuan', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Say hello to Vrelay AI', exact: true }).waitFor();
     const result = page.getByRole('link').filter({ has: page.getByRole('heading', { name: 'Clone a voice', exact: true }) });
     const destination = new URL(await result.getAttribute('href'), base);
     await result.click();
@@ -167,7 +167,7 @@ test('手机目录可切换和返回，320 像素下帮助、聊天和媒体页�
   await withPage({ role: 'member', ip: '192.0.2.180', viewport: { width: 320, height: 740 } }, async page => {
     await page.goto(`${base}/help`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: '开始使用', level: 2, exact: true }).waitFor();
-    await page.getByRole('button', { name: '和花卷打个招呼', exact: true }).waitFor();
+    await page.getByRole('button', { name: '和Vrelay AI打个招呼', exact: true }).waitFor();
     await assertNoHorizontalOverflow(page);
     const contents = page.getByRole('button', { name: /^目录/ });
     assert.equal(await contents.getAttribute('aria-expanded'), 'false');

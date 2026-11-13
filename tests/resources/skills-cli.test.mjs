@@ -20,27 +20,27 @@ test('skill sources exclude credentials, local files and command flags', () => {
 });
 
 test('real Skills CLI installs and removes only within its managed workspace', async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'huajuan-skills-cli-'));
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-skills-cli-'));
   try {
     const fixture = path.join(directory, 'source'), workspace = path.join(directory, 'workspace');
     await mkdir(fixture);
-    await writeFile(path.join(fixture, 'SKILL.md'), '---\nname: huajuan-test-skill\ndescription: Verify managed skill installation\n---\nRead the supplied document.');
+    await writeFile(path.join(fixture, 'SKILL.md'), '---\nname: vrelay-test-skill\ndescription: Verify managed skill installation\n---\nRead the supplied document.');
     await writeFile(path.join(fixture, 'reference.txt'), '共享参考资料');
     assert.match(await runSkillsCli(['--version'], workspace), /1\.7\.4/);
-    await runSkillsCli(['add', fixture, '--agent', 'codex', '--skill', 'huajuan-test-skill', '--yes', '--copy'], workspace);
+    await runSkillsCli(['add', fixture, '--agent', 'codex', '--skill', 'vrelay-test-skill', '--yes', '--copy'], workspace);
     const installed = await readInstalledSkills(workspace);
     assert.equal(installed.length, 1);
-    assert.equal(installed[0].slug, 'huajuan-test-skill');
+    assert.equal(installed[0].slug, 'vrelay-test-skill');
     assert.equal(installed[0].files.get('reference.txt').toString(), '共享参考资料');
     const output = await runSkillsCli(['list', '--agent', 'codex', '--json'], workspace);
-    assert.match(output, /huajuan-test-skill/);
-    await runSkillsCli(['remove', 'huajuan-test-skill', '--yes'], workspace);
+    assert.match(output, /vrelay-test-skill/);
+    await runSkillsCli(['remove', 'vrelay-test-skill', '--yes'], workspace);
     assert.deepEqual(await readInstalledSkills(workspace), []);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
 test('installed skill scanning rejects directory symlinks before loading content', async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'huajuan-skill-path-'));
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-skill-path-'));
   try {
     const installed = path.join(directory, '.agents', 'skills');
     const outside = path.join(directory, 'outside');

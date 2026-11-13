@@ -22,7 +22,7 @@ import ReplyActions from "./ReplyActions";
 import ThinkingBlock from "./ThinkingBlock";
 import ImageLightbox from "../modals/ImageLightbox";
 import ConfirmModal from "../modals/ConfirmModal";
-import HuajuanMascot from "../common/HuajuanMascot";
+import VrelayMascot from "../common/VrelayMascot";
 import { ArrowUp, BarChart3, Code2, Compass, Sparkles } from "lucide-react";
 import { useToast } from "../common/ToastProvider";
 import { exportMessageContent } from "@/lib/client/messageExport";
@@ -255,10 +255,10 @@ export default function MessageList({
             </div>
           </div>
         ) : (
-          <div className="huajuan-welcome">
-            <div className="welcome-brand"><HuajuanMascot variant="welcome" size={112} /><span className="welcome-note">{t("我是花卷，今天做点什么？", "Hi, I'm Huajuan.")}</span></div>
+          <div className="vrelay-welcome">
+            <div className="welcome-brand"><VrelayMascot variant="welcome" size={112} /><span className="welcome-note">{t("我是Vrelay AI，今天做点什么？", "Hi, I'm Vrelay AI.")}</span></div>
             <h1>{t("你想完成什么？", "What would you like to work on?")}</h1>
-            <p className="welcome-description">{t("输入问题或上传文件，让花卷帮你查资料、分析数据、起草文稿。", "Ask a question or upload a file. Huajuan can research topics, analyze data, and draft documents.")}</p>
+            <p className="welcome-description">{t("输入问题或上传文件，让Vrelay AI帮你查资料、分析数据、起草文稿。", "Ask a question or upload a file. Vrelay AI can research topics, analyze data, and draft documents.")}</p>
             <div className="welcome-prompts">
               {getStarterPrompts(locale).map(prompt => {
                 const StarterIcon = STARTER_ICONS[prompt.icon];
@@ -309,9 +309,9 @@ export default function MessageList({
             >
               {msg.role === "model" && (msg.taskId || msg.thought || hasVisibleContent || (msg.isStreaming && !msg.isWaitingFirstChunk) || hasParts || msg.isSearching || msg.searchError || hasThinkingTimeline || hasToolRuns) && (
                 <div className="flex items-center gap-2 pl-1">
-                  {assistant?.avatarFileId ? <NextImage src={`/api/files/${assistant.avatarFileId}`} alt={assistant.name === "花卷" ? t("花卷", "Huajuan") : assistant.name} width={24} height={24} unoptimized className="h-6 w-6 rounded-lg object-cover" /> : <AIAvatar size={24} />}
+                  {assistant?.avatarFileId ? <NextImage src={`/api/files/${assistant.avatarFileId}`} alt={assistant.name === "Vrelay AI" ? t("Vrelay AI", "Vrelay AI") : assistant.name} width={24} height={24} unoptimized className="h-6 w-6 rounded-lg object-cover" /> : <AIAvatar size={24} />}
                   <span className="text-xs font-medium text-zinc-500">
-                    {assistant?.name === "花卷" ? t("花卷", "Huajuan") : assistant?.name}
+                    {assistant?.name === "Vrelay AI" ? t("Vrelay AI", "Vrelay AI") : assistant?.name}
                   </span>
                 </div>
               )}

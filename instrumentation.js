@@ -23,8 +23,8 @@ function reportLegacyCleanupState(result) {
 
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  if (globalThis.__vectaixStorageCleanupStarted) return;
-  globalThis.__vectaixStorageCleanupStarted = true;
+  if (globalThis.__vrelayStorageCleanupStarted) return;
+  globalThis.__vrelayStorageCleanupStarted = true;
 
   try {
     // 先只加载无自动建索引副作用的管理员校验依赖，再打开其他模型。
@@ -134,7 +134,7 @@ export async function register() {
     const costTimer = setInterval(reconcileCosts, COST_RECONCILE_INTERVAL_MS);
     costTimer.unref?.();
   } catch (error) {
-    delete globalThis.__vectaixStorageCleanupStarted;
+    delete globalThis.__vrelayStorageCleanupStarted;
     throw error;
   }
 }

@@ -8,7 +8,7 @@ import { encryptBackup, decryptBackup } from '../../lib/server/backups/crypto.mj
 import { safeSettings, safeConversation, nextScheduleRun, rewriteReferences } from '../../lib/server/backups/snapshot.mjs';
 
 test('ZIP and encrypted backup roundtrip with binary and Unicode assets', async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'vectaix-roundtrip-'));
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-roundtrip-'));
   try {
     const encrypted = path.join(directory, 'backup.vxb'), decoded = path.join(directory, 'archive.zip');
     const data = Buffer.from([0,255,16,10]);
@@ -43,7 +43,7 @@ test('daily and weekly schedules use Beijing time; links remap', () => {
 test('disk extraction streams entries and rejects archive traversal and expansion', async () => {
   const { extractZipFile } = await import('../../lib/server/skills/archive.mjs');
   const { pipeline } = await import('node:stream/promises'); const { createWriteStream } = await import('node:fs');
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'vectaix-disk-zip-'));
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-disk-zip-'));
   try {
     const archive = path.join(directory, 'source.zip'); await pipeline(zipStream([{ name: 'safe/x', buffer: Buffer.alloc(1024*1024, 42) }]), createWriteStream(archive));
     const entries = await extractZipFile(archive, path.join(directory, 'output')); const file = entries.get('safe/x'); assert.equal(file.size, 1024*1024); assert.equal((await readFile(file.path))[1000], 42); assert.equal(file.buffer, undefined);

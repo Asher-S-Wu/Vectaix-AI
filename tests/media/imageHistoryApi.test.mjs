@@ -12,7 +12,7 @@ globalThis.AsyncLocalStorage = AsyncLocalStorage;
 let mongo, directory, User, Session, File, Conversation, createFile, filePath, historyRoute, deletionRoute, workAsyncStorage, workUnitAsyncStorage, RequestCookies;
 test.before(async () => {
   mongo = await MongoMemoryServer.create(); process.env.MONGO_URI = mongo.getUri();
-  directory = await mkdtemp(path.join(os.tmpdir(), 'huajuan-image-history-')); process.env.STORAGE_ROOT = directory;
+  directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-image-history-')); process.env.STORAGE_ROOT = directory;
   const { default: connect } = await import('../../lib/db.js'); await connect();
   ({ default: User } = await import('../../models/User.js')); ({ default: Session } = await import('../../models/Session.js'));
   ({ default: File } = await import('../../models/StoredFile.js')); ({ default: Conversation } = await import('../../models/Conversation.js'));

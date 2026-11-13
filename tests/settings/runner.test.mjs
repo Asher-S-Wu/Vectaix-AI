@@ -20,7 +20,7 @@ const functionCall = (id, name, args) => ({ type: 'function_call', id: `function
 const reply = (id, text) => ({ type: 'message', id: `message-${id}`, role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: [] }] });
 
 test('真实任务队列完成计划、只读子助手与交付，六次模型请求分别结算并同步对话', { timeout: 30000 }, async t => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'huajuan-runner-'));
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-runner-'));
   const database = await MongoMemoryServer.create();
   process.env.MONGO_URI = database.getUri();
   process.env.STORAGE_ROOT = directory;
@@ -61,7 +61,7 @@ test('真实任务队列完成计划、只读子助手与交付，六次模型�
   const { saveAdminModelSettings } = await import('../../lib/server/models/service.js');
   const { DEFAULT_MODEL_SETTINGS } = await import('../../lib/server/models/config.js');
   const { createTask } = await import('../../lib/server/workbench/tasks.js');
-  const state = globalThis.__vectaixWorkbench;
+  const state = globalThis.__vrelayWorkbench;
   try {
     await dbConnect();
     await ensureCreditTransactionIndexes();
@@ -136,6 +136,6 @@ test('真实任务队列完成计划、只读子助手与交付，六次模型�
     await rm(directory, { recursive: true, force: true });
     t.mock.restoreAll();
     syncBuiltinESMExports();
-    delete globalThis.__vectaixWorkbench;
+    delete globalThis.__vrelayWorkbench;
   }
 });

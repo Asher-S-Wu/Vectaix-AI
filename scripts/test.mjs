@@ -9,7 +9,7 @@ const files = (await readdir(path.join(root, 'tests'), { recursive: true }))
   .map(name => path.join('tests', name));
 const child = spawn(process.execPath, ['--import', 'tsx', '--test', '--test-concurrency=4', ...files], {
   cwd: root,
-  env: { ...process.env, TSX_TSCONFIG_PATH: 'jsconfig.json', MONGO_URI: 'mongodb://127.0.0.1/huajuan_test' },
+  env: { ...process.env, TSX_TSCONFIG_PATH: 'jsconfig.json', MONGO_URI: 'mongodb://127.0.0.1/vrelay_test' },
   stdio: 'inherit',
 });
 child.on('error', error => { console.error(error.message); process.exitCode = 1; });

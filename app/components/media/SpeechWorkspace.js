@@ -10,7 +10,7 @@ import { readLocalSetting, writeLocalSetting } from "@/lib/client/localSettings"
 import { useClientReady } from "@/lib/client/hooks/useClientReady";
 import { MediaServiceNotice } from './MediaShell';
 
-const PROVIDER_KEY = 'vectaix_ui_audioProvider_v1';
+const PROVIDER_KEY = 'vrelay_ui_audioProvider_v1';
 
 function initialProvider(availability) {
   const saved = readLocalSetting(PROVIDER_KEY);

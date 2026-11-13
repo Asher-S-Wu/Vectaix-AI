@@ -23,7 +23,7 @@ async function withPage(ip, run) {
   const browser = await chromium.launch();
   const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', extraHTTPHeaders: { 'x-forwarded-for': ip } });
   try {
-    const login = await context.request.post(`${base}/api/auth/login`, { data: { email: 'admin@example.test', password: 'Vectaix-Test-2026!' } });
+    const login = await context.request.post(`${base}/api/auth/login`, { data: { email: 'admin@example.test', password: 'Vrelay-Test-2026!' } });
     assert.equal(login.status(), 200);
     const page = await context.newPage();
     const errors = [];
@@ -70,7 +70,7 @@ test('管理员声音库支持搜索、音色选择保持、全局参数保存�
     assert.equal(await nav.getByRole('button').count(), 3);
     await page.getByRole('heading', { name: '语音合成', exact: true }).waitFor();
     assert.equal(await page.getByRole('main').locator('h1').count(), 1);
-    assert.match(await page.title(), /花卷/);
+    assert.match(await page.title(), /Vrelay AI/);
     await page.locator('span').filter({ hasText: /^ElevenLabs Multilingual v2$/ }).first().waitFor();
     await page.getByRole('button', { name: /^测试音色甲/ }).waitFor();
     await page.getByLabel('搜索音色', { exact: true }).fill('乙');
@@ -108,7 +108,7 @@ test('管理员声音库支持搜索、音色选择保持、全局参数保存�
       await page.getByRole('link', { name: '下载音频', exact: true }).click();
       assert.equal((await downloaded).suggestedFilename(), 'elevenlabs-ui.wav');
       await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({ path: path.join(os.tmpdir(), 'vectaix-elevenlabs-desktop.png'), fullPage: true });
+      await page.screenshot({ path: path.join(os.tmpdir(), 'vrelay-elevenlabs-desktop.png'), fullPage: true });
       await page.getByRole('button', { name: '删除记录', exact: true }).click();
       await page.getByRole('alertdialog').getByRole('button', { name: '删除', exact: true }).click();
       await audio.waitFor({ state: 'detached' });
@@ -117,7 +117,7 @@ test('管理员声音库支持搜索、音色选择保持、全局参数保存�
       await page.setViewportSize({ width: 390, height: 844 });
       await page.evaluate(() => window.scrollTo(0, 0));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await page.screenshot({ path: path.join(os.tmpdir(), 'vectaix-elevenlabs-mobile.png'), fullPage: true });
+      await page.screenshot({ path: path.join(os.tmpdir(), 'vrelay-elevenlabs-mobile.png'), fullPage: true });
     } finally { release?.(); }
   });
 });
@@ -139,11 +139,11 @@ test('ElevenLabs 声音复刻提交样本授权、刷新状态、试听并删除
       if (request.method() === 'DELETE') { removed = true; return route.fulfill({ json: { success: true } }); }
       return route.fulfill({ json: { success: true, generations: [] } });
     });
-    await page.addInitScript(() => localStorage.setItem('vectaix_ui_elevenlabsAudioVoice_v1', 'd'.repeat(32)));
+    await page.addInitScript(() => localStorage.setItem('vrelay_ui_elevenlabsAudioVoice_v1', 'd'.repeat(32)));
     await page.goto(`${base}/settings?section=admin&adminSection=audio`);
     await page.getByText('先复刻一个声音，即可在这里选择并生成配音。', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: '生成语音', exact: true }).isDisabled(), true);
-    assert.equal(await page.evaluate(() => localStorage.getItem('vectaix_ui_elevenlabsAudioVoice_v1')), null);
+    assert.equal(await page.evaluate(() => localStorage.getItem('vrelay_ui_elevenlabsAudioVoice_v1')), null);
     await page.getByRole('button', { name: '复刻声音', exact: true }).click();
     await page.getByRole('tabpanel', { name: '声音复刻', exact: true }).waitFor();
     await page.getByLabel('音色名称', { exact: true }).fill(custom.displayName);
@@ -196,7 +196,7 @@ test('后台 ElevenLabs 配置安全提交密钥和参数，保存后清空密�
     assert.equal(await section.getByLabel('API 地址', { exact: true }).inputValue(), 'https://api.elevenlabs.io');
     await section.getByRole('checkbox', { name: '启用', exact: true }).check();
     await page.getByRole('button', { name: '保存媒体设置', exact: true }).click();
-    await page.getByText('媒体设置已保存，所有用户的花卷将使用这些服务。', { exact: true }).waitFor();
+    await page.getByText('媒体设置已保存，所有用户的Vrelay AI将使用这些服务。', { exact: true }).waitFor();
     assert.equal(submitted.audio.apiKey, 'ui-test-elevenlabs-key');
     assert.equal(config.audio.enabled, true);
     assert.equal(config.audio.hasApiKey, true);
@@ -215,7 +215,7 @@ test('MiniMax 声音库显示系统音色，保存默认参数时切换朗读服
   await withPage('192.0.2.244', async page => {
     const system = { profileId: 'builtin:Chinese (Mandarin)_News_Anchor', voiceId: 'Chinese (Mandarin)_News_Anchor', displayName: '新闻女声', description: '专业播音腔的中年女声', status: 'trained', languages: ['zh'], builtin: true };
     const plain = { profileId: 'builtin:male-qn-qingse', voiceId: 'male-qn-qingse', displayName: '青涩青年音色', description: '', status: 'trained', languages: [], builtin: true };
-    const cloned = { id: 'minimax-profile', profileId: 'minimax-profile', voiceId: 'Vectaix0123456789abcdef', displayName: '我的 MiniMax 声音', status: 'pending_activation', expiresAt: '2026-11-10T00:00:00Z', languages: [] };
+    const cloned = { id: 'minimax-profile', profileId: 'minimax-profile', voiceId: 'Vrelay0123456789abcdef', displayName: '我的 MiniMax 声音', status: 'pending_activation', expiresAt: '2026-11-10T00:00:00Z', languages: [] };
     let generated, cloneForm, savedSettings, previewed;
     await page.route('**/api/media/audio/minimax/**', async route => {
       const request = route.request();
@@ -298,9 +298,9 @@ test('后台 MiniMax 配置默认国内版地址，可设为聊天朗读服务',
     await section.getByRole('checkbox', { name: '启用', exact: true }).check();
     await section.getByLabel('默认音色 ID', { exact: true }).fill('male-qn-qingse');
     await section.getByLabel('情绪', { exact: true }).selectOption('calm');
-    await page.getByLabel('聊天朗读与花卷配音使用', { exact: true }).selectOption('minimax');
+    await page.getByLabel('聊天朗读与Vrelay AI配音使用', { exact: true }).selectOption('minimax');
     await page.getByRole('button', { name: '保存媒体设置', exact: true }).click();
-    await page.getByText('媒体设置已保存，所有用户的花卷将使用这些服务。', { exact: true }).waitFor();
+    await page.getByText('媒体设置已保存，所有用户的Vrelay AI将使用这些服务。', { exact: true }).waitFor();
     assert.equal(submitted.audioProvider, 'minimax');
     assert.deepEqual([submitted.minimaxAudio.apiKey, submitted.minimaxAudio.enabled, submitted.minimaxAudio.voiceId, submitted.minimaxAudio.emotion, submitted.minimaxAudio.provider], ['ui-test-minimax-key', true, 'male-qn-qingse', 'calm', 'minimax']);
     assert.equal(submitted.audio.provider, 'elevenlabs');

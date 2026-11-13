@@ -4,7 +4,7 @@ import { getLocale } from '@/lib/server/i18n';
 import { translate } from '@/lib/shared/i18n.mjs';
 
 export async function generateMetadata() {
-  return { title: translate(await getLocale(), '设置 · 花卷', 'Settings · Huajuan') };
+  return { title: translate(await getLocale(), '设置 · Vrelay AI', 'Settings · Vrelay AI') };
 }
 
 export default async function SettingsPage({ searchParams }) {

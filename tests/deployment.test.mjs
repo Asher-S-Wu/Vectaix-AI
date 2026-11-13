@@ -8,7 +8,7 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 
 test('网站启动与定时任务无需请求语音服务，健康检查返回正常', async t => {
   const database = await MongoMemoryServer.create();
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'vectaix-startup-'));
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-startup-'));
   const timers = [];
   process.env.MONGO_URI = database.getUri();
   process.env.STORAGE_ROOT = directory;
@@ -45,7 +45,7 @@ test('网站启动与定时任务无需请求语音服务，健康检查返回�
     timers.forEach(item => clearInterval(item.timer));
     await mongoose.disconnect();
     await database.stop();
-    assert.ok(directory.startsWith(path.join(os.tmpdir(), 'vectaix-startup-')));
+    assert.ok(directory.startsWith(path.join(os.tmpdir(), 'vrelay-startup-')));
     await rm(directory, { recursive: true, force: true });
   }
 });

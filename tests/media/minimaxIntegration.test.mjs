@@ -21,7 +21,7 @@ let workAsyncStorage, workUnitAsyncStorage, RequestCookies;
 
 test.before(async () => {
   database = await MongoMemoryServer.create();
-  directory = await mkdtemp(path.join(os.tmpdir(), "vectaix-minimax-"));
+  directory = await mkdtemp(path.join(os.tmpdir(), "vrelay-minimax-"));
   process.env.MONGO_URI = database.getUri();
   process.env.STORAGE_ROOT = directory;
   process.env.APP_SECRETS_KEY = Buffer.alloc(32, 13).toString("base64");
@@ -64,7 +64,7 @@ function call(token, handler, request, profileId) {
 }
 
 function seedVoice(userId, { createdAt = new Date(), activatedAt = null } = {}) {
-  return Voice.create({ userId, voiceId: `Vectaix${randomBytes(12).toString("hex")}`, displayName: "我的声音", languages: [], consentConfirmedAt: new Date(), sampleFileName: "voice.wav", needNoiseReduction: false, needVolumeNormalization: false, activatedAt, lastStatusCheckedAt: new Date(), createdAt });
+  return Voice.create({ userId, voiceId: `Vrelay${randomBytes(12).toString("hex")}`, displayName: "我的声音", languages: [], consentConfirmedAt: new Date(), sampleFileName: "voice.wav", needNoiseReduction: false, needVolumeNormalization: false, activatedAt, lastStatusCheckedAt: new Date(), createdAt });
 }
 
 function wavSample(seconds = 10) {
@@ -154,7 +154,7 @@ test("他人私有音色、未登记音色和已失效音色在调用合成与�
     return systemList();
   });
   const before = await Transaction.countDocuments();
-  for (const [voiceId, status] of [[otherVoice.voiceId, 404], ["Vectaix-not-registered", 404], [expired.voiceId, 409]]) {
+  for (const [voiceId, status] of [[otherVoice.voiceId, 404], ["Vrelay-not-registered", 404], [expired.voiceId, 409]]) {
     for (const execute of [generate, preview]) {
       const result = await execute({ userId: member.userId, body: { text: "你好", voiceId }, clientOperationId: crypto.randomUUID() });
       assert.equal(result.status, status, voiceId);
@@ -280,7 +280,7 @@ test("复刻接口校验授权和样本后上传，记录降噪选项；失败�
   assert.equal(response.status, 201);
   const { voice } = await response.json();
   assert.equal(voice.status, "pending_activation");
-  assert.match(cloned.voice_id, /^Vectaix[0-9a-f]{32}$/);
+  assert.match(cloned.voice_id, /^Vrelay[0-9a-f]{32}$/);
   assert.deepEqual([cloned.file_id, cloned.need_noise_reduction, cloned.need_volume_normalization], [987654321, true, false]);
   const saved = await Voice.findOne({ profileId: voice.profileId }).lean();
   assert.deepEqual([String(saved.userId), saved.voiceId, saved.needNoiseReduction, saved.activatedAt], [member.userId, cloned.voice_id, true, null]);

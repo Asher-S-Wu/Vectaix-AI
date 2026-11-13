@@ -21,7 +21,7 @@ export default function AudioWorkspace({ provider, onBusyChange, canManageDefaul
   const { t, formatDate, formatNumber } = useI18n();
   const config = AUDIO_PROVIDERS[provider];
   const api = useMemo(() => createAudioClient(provider), [provider]);
-  const voiceKey = `vectaix_ui_${provider}AudioVoice_v1`;
+  const voiceKey = `vrelay_ui_${provider}AudioVoice_v1`;
   const { Options, CloneOptions } = config;
 
   const tabs = [{ id: "synthesis", label: t("文字配音", "Text to speech"), icon: AudioLines }, { id: "voices", label: t("声音复刻", "Voice cloning"), icon: Mic2 }];

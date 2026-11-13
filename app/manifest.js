@@ -4,10 +4,10 @@ import { localeTag, translate } from '@/lib/shared/i18n.mjs';
 export default async function manifest() {
     const locale = await getLocale();
     return {
-        name: translate(locale, '花卷', 'Huajuan'),
-        short_name: translate(locale, '花卷', 'Huajuan'),
+        name: translate(locale, 'Vrelay AI', 'Vrelay AI'),
+        short_name: translate(locale, 'Vrelay AI', 'Vrelay AI'),
         lang: localeTag(locale),
-        description: translate(locale, '查资料、分析文件，让花卷帮你完成工作。', 'Research, analyze files, and complete tasks with Huajuan.'),
+        description: translate(locale, '查资料、分析文件，让Vrelay AI帮你完成工作。', 'Research, analyze files, and complete tasks with Vrelay AI.'),
         start_url: '/',
         display: 'standalone',
         background_color: '#ffffff',

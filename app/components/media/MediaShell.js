@@ -5,7 +5,7 @@ import { Images, MessageSquare, Settings2, FolderOpen } from 'lucide-react';
 import Link, { useMotionNavigation } from '@/app/components/layout/NavigationMotion';
 import { usePathname } from 'next/navigation';
 import BrandMark from '@/app/components/common/BrandMark';
-import HuajuanMascot from '@/app/components/common/HuajuanMascot';
+import VrelayMascot from '@/app/components/common/VrelayMascot';
 import HelpLink from '@/app/components/common/HelpLink';
 import MonthlyUsage from '@/app/components/layout/MonthlyUsage';
 import { useI18n } from '@/lib/client/i18n';
@@ -54,7 +54,7 @@ export default function MediaShell({ user, children }) {
   }, []);
   return <MediaAccess.Provider value={{ user, capabilities }}><div className="media-shell">
     <aside className="media-sidebar">
-      <Link href="/" className="media-brand"><BrandMark size={38} /><span>{t('花卷', 'Huajuan')}</span></Link>
+      <Link href="/" className="media-brand"><BrandMark size={38} /><span>{t('Vrelay AI', 'Vrelay AI')}</span></Link>
       <nav aria-label={t('工作空间', 'Workspace')} className="media-primary-nav">
         <Link href="/"><MessageSquare size={18} />{t('对话', 'Chat')}</Link>
         <Link href="/media" aria-current="page"><Images size={18} />{t('媒体创作', 'Media studio')}</Link>
@@ -67,7 +67,7 @@ export default function MediaShell({ user, children }) {
     </aside>
     <div className="media-main">
       <header className="media-topbar">
-        <HuajuanMascot key={mascotVariant} variant={mascotVariant} size={52} />
+        <VrelayMascot key={mascotVariant} variant={mascotVariant} size={52} />
         <div className="ml-auto flex items-center gap-1"><HelpLink href={`/help?returnTo=${returnTo}`} /><button type="button" onClick={() => setLocale(locale === 'zh' ? 'en' : 'zh')} className="min-h-10 rounded-lg px-2 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-primary" aria-label={t('切换为 English', 'Switch to 中文')}>{locale === 'zh' ? 'English' : '中文'}</button><Link href={`/settings?returnTo=${returnTo}`} className="flex h-10 w-10 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-primary md:hidden" aria-label={t('设置', 'Settings')}><Settings2 size={18} /></Link><MonthlyUsage onOpenUsage={() => navigate(`/settings?section=usage&returnTo=${returnTo}`)} /></div>
       </header>
       <main className="media-content"><div className="media-content-inner"><MediaHeader />

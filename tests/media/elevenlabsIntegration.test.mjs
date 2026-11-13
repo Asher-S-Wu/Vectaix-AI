@@ -16,7 +16,7 @@ let database, directory, userId, otherUserId, generateElevenLabsSpeech, previewE
 
 test.before(async () => {
   database = await MongoMemoryServer.create();
-  directory = await mkdtemp(path.join(os.tmpdir(), "vectaix-elevenlabs-"));
+  directory = await mkdtemp(path.join(os.tmpdir(), "vrelay-elevenlabs-"));
   process.env.MONGO_URI = database.getUri();
   process.env.STORAGE_ROOT = directory;
   process.env.ELEVENLABS_API_KEY = "test-elevenlabs-key";

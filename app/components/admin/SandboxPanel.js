@@ -51,7 +51,7 @@ export default function SandboxPanel() {
   return <>
     <header className="admin-page-heading">
       <h1>{t('云端沙盒', 'Cloud sandbox')}</h1>
-      <p>{t('让花卷在 Railway 执行 Python 和技能脚本，将结果文件交付到对话。', 'Let Huajuan run Python and skill scripts on Railway and deliver files in the chat.')}</p>
+      <p>{t('让Vrelay AI在 Railway 执行 Python 和技能脚本，将结果文件交付到对话。', 'Let Vrelay AI run Python and skill scripts on Railway and deliver files in the chat.')}</p>
     </header>
     <AdminNotice error={error} notice={notice} />
     {!config ? (error ? <button type="button" className="admin-button" onClick={() => window.location.reload()}>{t('重新加载', 'Reload')}</button> : <p role="status" className="py-10 text-sm text-zinc-500">{t('正在读取沙盒配置…', 'Loading sandbox settings…')}</p>) : <form onSubmit={save} className="admin-form">

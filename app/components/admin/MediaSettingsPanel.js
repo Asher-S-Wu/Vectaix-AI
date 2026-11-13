@@ -39,7 +39,7 @@ export default function MediaSettingsPanel() {
       })) };
       const data = await adminRequest('/api/admin/media', { method: 'PUT', body });
       setConfig(data.config); setKeys(emptyKeys());
-      setNotice(['媒体设置已保存，所有用户的花卷将使用这些服务。', 'Media settings saved. Huajuan will use these services for all users.']);
+      setNotice(['媒体设置已保存，所有用户的Vrelay AI将使用这些服务。', 'Media settings saved. Vrelay AI will use these services for all users.']);
     } catch (error) { setError(error.message); } finally { setBusy(false); }
   }
   const voiceField = section => <AdminField label={t('默认音色 ID', 'Default voice ID')} value={config[section].voiceId} onChange={event => update(section, 'voiceId', event.target.value)} hint={t('可以在语音工作区中创建与选择音色。', 'Create and select voices in the audio workspace.')} />;
@@ -82,7 +82,7 @@ export default function MediaSettingsPanel() {
   };
   return <><AdminNotice error={error} notice={notice} />{config ? <form onSubmit={save}><fieldset disabled={busy} className="min-w-0">
     <div className="admin-field-grid mb-5">
-      <AdminField label={t('聊天朗读与花卷配音使用', 'Service for chat read-aloud and Huajuan')} hint={t('所选服务需要启用，并填写默认音色。', 'The selected service must be enabled with a default voice.')}><select value={config.audioProvider} onChange={event => setConfig(current => ({ ...current, audioProvider: event.target.value }))}><option value="elevenlabs">ElevenLabs</option><option value="minimax">MiniMax</option></select></AdminField>
+      <AdminField label={t('聊天朗读与Vrelay AI配音使用', 'Service for chat read-aloud and Vrelay AI')} hint={t('所选服务需要启用，并填写默认音色。', 'The selected service must be enabled with a default voice.')}><select value={config.audioProvider} onChange={event => setConfig(current => ({ ...current, audioProvider: event.target.value }))}><option value="elevenlabs">ElevenLabs</option><option value="minimax">MiniMax</option></select></AdminField>
     </div>
     <div className="admin-config-groups">
     {sections.map(section => <AdminConfigSection key={section}

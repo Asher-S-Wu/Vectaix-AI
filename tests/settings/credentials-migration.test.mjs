@@ -83,7 +83,7 @@ test('已完成旧密钥导入的站点切换为 ElevenLabs，清除旧服务设
   const image = { ...DEFAULT_MEDIA_SETTINGS.image, size: '2048x1152' };
   await MediaSettings.create({ _id: 'media', image, audio: { provider: 'fish', voiceId: 'old-voice', encryptedApiKey: encryptSecret('old-fish-key', 'media:audio') } });
   await MediaSettings.collection.updateOne({ _id: 'media' }, { $set: { qwenAudio: { enabled: true }, audioProvider: 'qwen' } });
-  await mongoose.connection.collection('settings_migrations').insertOne({ _id: 'huajuan-service-credentials-v1' });
+  await mongoose.connection.collection('settings_migrations').insertOne({ _id: 'vrelay-service-credentials-v1' });
   await migrateServiceCredentials();
   const stored = await MediaSettings.findById('media').lean();
   assert.deepEqual(stored.image, image);

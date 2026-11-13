@@ -3,7 +3,7 @@
 import { Menu, SquarePen, FolderOpen } from "lucide-react";
 import MonthlyUsage from "./MonthlyUsage";
 import { useI18n } from "@/lib/client/i18n";
-import HuajuanMascot from "../common/HuajuanMascot";
+import VrelayMascot from "../common/VrelayMascot";
 import HelpLink from "../common/HelpLink";
 
 export default function ChatHeader({ title, showMascot, onToggleSidebar, onStartNewChat, sidebarOpen, onOpenResources, projectName, userId, tasks, onOpenUsage }) {
@@ -19,7 +19,7 @@ export default function ChatHeader({ title, showMascot, onToggleSidebar, onStart
       >
         <Menu size={20} />
       </button>
-      {showMascot && <HuajuanMascot variant="chat" size={44} />}
+      {showMascot && <VrelayMascot variant="chat" size={44} />}
       <h1 className="min-w-0 flex-1 truncate px-1 text-sm font-medium text-zinc-800 sm:px-0">
         {title || t("新任务", "New task")}
       </h1>

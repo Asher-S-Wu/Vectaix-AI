@@ -10,11 +10,11 @@ test('管理员填入连接后自动获取模型，切换地址取消旧结果�
   let release;
   const held = new Promise(resolve => { release = resolve; });
   try {
-    assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { email: 'admin@example.test', password: 'Vectaix-Test-2026!' } })).status(), 200);
+    assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { email: 'admin@example.test', password: 'Vrelay-Test-2026!' } })).status(), 200);
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    let config = { baseUrl: '', protocol: 'responses', modelId: '', displayName: '花卷助手', contextWindow: 128000, maxOutputTokens: 8192, nativeInputs: ['text', 'image'], supportsTools: true, pricing: { inputPerMillion: 0, cachedInputPerMillion: 0, outputPerMillion: 0 }, hasApiKey: false };
+    let config = { baseUrl: '', protocol: 'responses', modelId: '', displayName: 'Vrelay AI助手', contextWindow: 128000, maxOutputTokens: 8192, nativeInputs: ['text', 'image'], supportsTools: true, pricing: { inputPerMillion: 0, cachedInputPerMillion: 0, outputPerMillion: 0 }, hasApiKey: false };
     let submitted;
     await page.route('**/api/admin/models', route => {
       if (route.request().method() === 'PUT') { submitted = route.request().postDataJSON(); const { apiKey: _key, ...values } = submitted; config = { ...values, hasApiKey: true }; }

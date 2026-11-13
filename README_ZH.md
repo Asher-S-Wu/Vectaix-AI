@@ -1,8 +1,10 @@
-# 花卷
+# Vrelay AI
+
+[GitHub](https://github.com/Asher-S-Wu/Vrelay-AI)
 
 [English](README.md) | 简体中文
 
-花卷是面向多步骤工作的 Agent 工作台。用户描述目标后，花卷可以制定计划、选择工具、阅读资料、委派只读调查，并交付文档、表格或媒体成果。
+Vrelay AI是面向多步骤工作的 Agent 工作台。用户描述目标后，Vrelay AI可以制定计划、选择工具、阅读资料、委派只读调查，并交付文档、表格或媒体成果。
 
 ## 工作台
 
@@ -23,11 +25,11 @@
 
 ### 技能
 
-「全局技能」通过 Skills CLI 安装、更新和删除来自公开 GitHub 仓库的技能。管理员启用的技能对所有用户生效，花卷会按任务读取技能和附件。技能内容和附件存入 MongoDB，CLI 的工作目录位于 `STORAGE_ROOT/skills`。
+「全局技能」通过 Skills CLI 安装、更新和删除来自公开 GitHub 仓库的技能。管理员启用的技能对所有用户生效，Vrelay AI会按任务读取技能和附件。技能内容和附件存入 MongoDB，CLI 的工作目录位于 `STORAGE_ROOT/skills`。
 
 ### 图片与语音
 
-在管理后台打开「图片与语音」（`/settings?section=admin&adminSection=media`），配置服务地址、密钥和共享参数。「图片生成」和「语音合成」页签可管理图片设置和音色。配置完成后，用户可以直接让花卷制作图片或配音。每个用户的生成文件与费用记录分别保存。
+在管理后台打开「图片与语音」（`/settings?section=admin&adminSection=media`），配置服务地址、密钥和共享参数。「图片生成」和「语音合成」页签可管理图片设置和音色。配置完成后，用户可以直接让Vrelay AI制作图片或配音。每个用户的生成文件与费用记录分别保存。
 
 密钥使用 `APP_SECRETS_KEY` 加密存储，后台只显示密钥是否已保存。
 

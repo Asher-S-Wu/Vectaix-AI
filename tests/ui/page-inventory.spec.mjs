@@ -17,7 +17,7 @@ test('逐页检查全部前后台页面和八项设置在桌面与手机深色�
       const contexts = {};
       for (const [roleIndex, role] of ['member', 'admin'].entries()) {
         const context = await browser.newContext({ locale: 'zh-CN', viewport, colorScheme, reducedMotion: 'reduce', extraHTTPHeaders: { 'x-forwarded-for': `192.0.2.${220 + index * 2 + roleIndex}` } });
-        assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { email: `${role}@example.test`, password: 'Vectaix-Test-2026!' } })).status(), 200);
+        assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { email: `${role}@example.test`, password: 'Vrelay-Test-2026!' } })).status(), 200);
         contexts[role] = context;
       }
       try {
@@ -28,7 +28,7 @@ test('逐页检查全部前后台页面和八项设置在桌面与手机深色�
           const response = await page.goto(`${base}${route}`, { waitUntil: 'networkidle' });
           assert.equal(response.status(), 200, `${route}: HTTP status`);
           assert.equal(new URL(page.url()).pathname, route.split('?')[0], `${route}: page identity`);
-          assert.match(await page.title(), /花卷/);
+          assert.match(await page.title(), /Vrelay AI/);
           if (index === 1 && route === '/settings?section=general') await page.getByRole('button', { name: /^通用/ }).click();
           await page.getByRole('heading').first().waitFor({ state: 'visible' });
           assert.equal(await page.getByText('Application error:', { exact: false }).count(), 0, `${route}: framework error`);

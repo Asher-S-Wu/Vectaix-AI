@@ -1018,13 +1018,13 @@ html[data-navigation-kind="workspace"]::view-transition-new(workspace-sidebar) {
   .route-progress, .route-progress > span { animation: none; }
 }
 
-/* Huajuan workspaces */
+/* Vrelay AI workspaces */
 .agent-sidebar { background: var(--bg-secondary); backdrop-filter: none; border-top: 0; border-bottom: 0; border-left: 0; }
-.huajuan-welcome { width: 100%; max-width: 720px; min-height: 100%; margin: auto; display: flex; flex-direction: column; justify-content: center; padding: 30px 28px; }
+.vrelay-welcome { width: 100%; max-width: 720px; min-height: 100%; margin: auto; display: flex; flex-direction: column; justify-content: center; padding: 30px 28px; }
 .welcome-brand { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 28px; }
 .welcome-brand svg { flex-shrink: 0; }
 .welcome-note { position: relative; margin-bottom: 58px; padding: 9px 14px; border: 1px solid var(--border-color); border-radius: 14px 14px 14px 4px; background: var(--bg-primary); color: var(--text-secondary); font-size: 14px; line-height: 1.5; transform: rotate(-2deg); transform-origin: left bottom; }
-.huajuan-welcome h1 { font-size: clamp(26px,3.2vw,36px); font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; color: var(--text-primary); }
+.vrelay-welcome h1 { font-size: clamp(26px,3.2vw,36px); font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; color: var(--text-primary); }
 .welcome-description { max-width: 34em; margin-top: 12px; color: var(--text-muted); line-height: 1.8; font-size: 14px; }
 .welcome-prompts { display: flex; flex-direction: column; margin: 28px -12px 0; max-width: 504px; }
 .welcome-prompt { display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px 12px; border-radius: 12px; font-size: 14px; color: var(--text-secondary); transition: background-color .15s ease, color .15s ease; }
@@ -1149,7 +1149,7 @@ html[data-navigation-kind="workspace"]::view-transition-new(workspace-sidebar) {
   .media-studio-grid { grid-template-columns: 1fr; gap: 16px; }
   .media-studio-entry { padding: 24px; }
   .media-studio-entry h2 { margin-top: 24px; }
-  .huajuan-welcome { padding: 24px 14px; }
+  .vrelay-welcome { padding: 24px 14px; }
   .welcome-brand { margin-bottom: 18px; }
   .welcome-brand svg { width: 76px; height: 76px; }
   .welcome-note { margin-bottom: 40px; font-size: 13px; }

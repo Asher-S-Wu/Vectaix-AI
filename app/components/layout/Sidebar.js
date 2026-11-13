@@ -159,7 +159,7 @@ export default function Sidebar({
         <div className="px-4 pt-4 pb-3 flex items-center gap-2.5">
           <BrandMark size={36} />
           <span className="text-[15px] font-semibold text-zinc-800">
-            {t("花卷", "Huajuan")}
+            {t("Vrelay AI", "Vrelay AI")}
           </span>
           <button onClick={onClose} type="button" aria-label={t("关闭对话列表", "Close chat list")} className="ml-auto md:hidden p-2 text-zinc-500 hover:bg-zinc-100 rounded-lg transition-colors">
             <X size={20} />

@@ -126,7 +126,7 @@ const artwork = {
   </>,
 };
 
-export default function HuajuanAccessories({ variant }) {
+export default function VrelayAccessories({ variant }) {
   return (
     <g
       data-mascot-prop={variant}

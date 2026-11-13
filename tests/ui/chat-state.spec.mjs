@@ -53,7 +53,7 @@ async function withChat(run, ip = '192.0.2.250', beforeLoad) {
   const browser = await chromium.launch();
   const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 900 }, extraHTTPHeaders: { 'x-forwarded-for': ip } });
   try {
-    assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { email: 'member@example.test', password: 'Vectaix-Test-2026!' } })).status(), 200);
+    assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { email: 'member@example.test', password: 'Vrelay-Test-2026!' } })).status(), 200);
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -84,7 +84,7 @@ test('设置加载失败后可重试，保留草稿和搜索偏好', { timeout: 
     await retry.waitFor({ state: 'hidden' });
     await page.waitForFunction(() => !document.querySelector('button[aria-label="发送"]').disabled);
     assert.equal(await input.inputValue(), '加载完成后继续发送');
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('vectaix_ui_webSearch')).enabled), false);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('vrelay_ui_webSearch')).enabled), false);
     await page.route('**/api/tasks', route => {
       const body = route.request().postDataJSON();
       assert.equal(body.prompt, '加载完成后继续发送');
@@ -94,7 +94,7 @@ test('设置加载失败后可重试，保留草稿和搜索偏好', { timeout: 
     await input.press('Enter');
     await page.waitForFunction(() => document.querySelector('.composer-shell textarea').value === '');
   }, '192.0.2.240', async page => {
-    await page.addInitScript(() => localStorage.setItem('vectaix_ui_webSearch', JSON.stringify({ enabled: false })));
+    await page.addInitScript(() => localStorage.setItem('vrelay_ui_webSearch', JSON.stringify({ enabled: false })));
     await page.route('**/api/settings', route => ++attempts === 1
       ? route.fulfill({ status: 503, json: { error: '加载设置失败' } })
       : route.continue());
@@ -155,8 +155,8 @@ test('首次恢复历史期间等待读取完成，再向恢复的对话发送�
     assert.equal(submitted, 1);
   }, '192.0.2.253', async page => {
     await page.addInitScript(id => {
-      window.localStorage.setItem('vectaix-current-conversation', id);
-      window.localStorage.setItem('vectaix_ui_model', 'historical-chat-model');
+      window.localStorage.setItem('vrelay-current-conversation', id);
+      window.localStorage.setItem('vrelay_ui_model', 'historical-chat-model');
     }, firstId);
     await page.route(`**/api/conversations/${firstId}`, async route => {
       observed();
@@ -408,7 +408,7 @@ test('上传途中切换账号时取消原批次，新账号从空白草稿开�
     assert.equal(await page.getByRole('button', { name: '发送', exact: true }).isDisabled(), true);
     await page.getByRole('button', { name: '退出登录', exact: true }).click();
     await page.getByPlaceholder('邮箱', { exact: true }).fill('admin@example.test');
-    await page.getByPlaceholder('密码', { exact: true }).fill('Vectaix-Test-2026!');
+    await page.getByPlaceholder('密码', { exact: true }).fill('Vrelay-Test-2026!');
     const loginResponse = page.waitForResponse(response => response.url().endsWith('/api/auth/login') && response.request().method() === 'POST');
     await page.getByRole('button', { name: '登录', exact: true }).click();
     const response = await loginResponse;
@@ -496,7 +496,7 @@ test('登录网络失败给出提示，退出请求失败时保留当前会话',
     await page.route('**/api/auth/login', route => route.abort('failed'));
     await page.goto(base);
     await page.getByPlaceholder('邮箱', { exact: true }).fill('member@example.test');
-    await page.getByPlaceholder('密码', { exact: true }).fill('Vectaix-Test-2026!');
+    await page.getByPlaceholder('密码', { exact: true }).fill('Vrelay-Test-2026!');
     await page.getByRole('button', { name: '登录', exact: true }).click();
     await page.getByText('网络连接失败，请检查网络后重试。', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: '登录', exact: true }).isEnabled(), true);
@@ -694,7 +694,7 @@ test('登录后滚动阅读历史时，任务刷新保留阅读位置，回到�
   await withChat(async page => {
     await page.getByRole('button', { name: '退出登录', exact: true }).click();
     await page.getByPlaceholder('邮箱', { exact: true }).fill('member@example.test');
-    await page.getByPlaceholder('密码', { exact: true }).fill('Vectaix-Test-2026!');
+    await page.getByPlaceholder('密码', { exact: true }).fill('Vrelay-Test-2026!');
     await page.getByRole('button', { name: '登录', exact: true }).click();
     const taskId = '0000000000000000000000b1';
     let updates = 0;

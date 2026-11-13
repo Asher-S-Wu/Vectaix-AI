@@ -6,7 +6,7 @@ import path from 'node:path';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 
-const directory = await mkdtemp(path.join(os.tmpdir(), 'huajuan-sandbox-tools-'));
+const directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-sandbox-tools-'));
 const mongo = await MongoMemoryServer.create();
 process.env.MONGO_URI = mongo.getUri();
 process.env.STORAGE_ROOT = directory;
