@@ -196,7 +196,7 @@ test('后台 ElevenLabs 配置安全提交密钥和参数，保存后清空密�
     assert.equal(await section.getByLabel('API 地址', { exact: true }).inputValue(), 'https://api.elevenlabs.io');
     await section.getByRole('checkbox', { name: '启用', exact: true }).check();
     await page.getByRole('button', { name: '保存媒体设置', exact: true }).click();
-    await page.getByText('媒体设置已保存，所有用户的Vrelay AI将使用这些服务。', { exact: true }).waitFor();
+    await page.getByText('媒体设置已保存，所有用户的 Vrelay AI 将使用这些服务。', { exact: true }).waitFor();
     assert.equal(submitted.audio.apiKey, 'ui-test-elevenlabs-key');
     assert.equal(config.audio.enabled, true);
     assert.equal(config.audio.hasApiKey, true);
@@ -298,9 +298,9 @@ test('后台 MiniMax 配置默认国内版地址，可设为聊天朗读服务',
     await section.getByRole('checkbox', { name: '启用', exact: true }).check();
     await section.getByLabel('默认音色 ID', { exact: true }).fill('male-qn-qingse');
     await section.getByLabel('情绪', { exact: true }).selectOption('calm');
-    await page.getByLabel('聊天朗读与Vrelay AI配音使用', { exact: true }).selectOption('minimax');
+    await page.getByLabel('聊天朗读与 Vrelay AI 配音使用', { exact: true }).selectOption('minimax');
     await page.getByRole('button', { name: '保存媒体设置', exact: true }).click();
-    await page.getByText('媒体设置已保存，所有用户的Vrelay AI将使用这些服务。', { exact: true }).waitFor();
+    await page.getByText('媒体设置已保存，所有用户的 Vrelay AI 将使用这些服务。', { exact: true }).waitFor();
     assert.equal(submitted.audioProvider, 'minimax');
     assert.deepEqual([submitted.minimaxAudio.apiKey, submitted.minimaxAudio.enabled, submitted.minimaxAudio.voiceId, submitted.minimaxAudio.emotion, submitted.minimaxAudio.provider], ['ui-test-minimax-key', true, 'male-qn-qingse', 'calm', 'minimax']);
     assert.equal(submitted.audio.provider, 'elevenlabs');

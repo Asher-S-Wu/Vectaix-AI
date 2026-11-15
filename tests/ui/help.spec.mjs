@@ -51,7 +51,7 @@ test('帮助文档要求登录，普通用户的 HTML 和 RSC 响应隔离管理
   await withPage({ ip: '192.0.2.175' }, async page => {
     await page.goto(`${base}/help`, { waitUntil: 'networkidle' });
     assert.equal(new URL(page.url()).pathname, '/');
-    await page.getByRole('heading', { name: '登录Vrelay AI', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '登录 Vrelay AI', exact: true }).waitFor();
   });
 
   await withPage({ role: 'admin', ip: '192.0.2.177' }, async (page, context) => {
@@ -87,7 +87,7 @@ test('帮助文档要求登录，普通用户的 HTML 和 RSC 响应隔离管理
     const topics = page.getByRole('navigation', { name: '帮助目录', exact: true });
     assert.equal(await topics.getByRole('link', { name: 'DeepSeek 对话服务', exact: true }).count(), 0);
     assert.equal(await topics.getByRole('link', { name: '用户管理', exact: true }).count(), 0);
-    await page.getByRole('button', { name: '和Vrelay AI打个招呼', exact: true }).waitFor();
+    await page.getByRole('button', { name: '和 Vrelay AI 打个招呼', exact: true }).waitFor();
   });
 });
 
@@ -167,7 +167,7 @@ test('手机目录可切换和返回，320 像素下帮助、聊天和媒体页�
   await withPage({ role: 'member', ip: '192.0.2.180', viewport: { width: 320, height: 740 } }, async page => {
     await page.goto(`${base}/help`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: '开始使用', level: 2, exact: true }).waitFor();
-    await page.getByRole('button', { name: '和Vrelay AI打个招呼', exact: true }).waitFor();
+    await page.getByRole('button', { name: '和 Vrelay AI 打个招呼', exact: true }).waitFor();
     await assertNoHorizontalOverflow(page);
     const contents = page.getByRole('button', { name: /^目录/ });
     assert.equal(await contents.getAttribute('aria-expanded'), 'false');

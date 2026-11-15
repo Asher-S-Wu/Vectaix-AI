@@ -20,7 +20,7 @@ export default function ModelsPanel() {
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   return <>
-    <header className="admin-page-heading"><h1>{t('DeepSeek 对话服务', 'DeepSeek chat service')}</h1><p>{t('对话、思考、看图、联网、文件理解和语音共用一个 DeepSeek 密钥。', 'One DeepSeek key for chat, reasoning, vision, web, documents, and speech.')}</p></header>
+    <header className="admin-page-heading"><h1>{t('DeepSeek 对话服务', 'DeepSeek chat service')}</h1><p>{t('对话、看图、联网、文件理解和语音共用一个 DeepSeek 密钥。', 'One DeepSeek key for chat, reasoning, vision, web, documents, and speech.')}</p></header>
     <AdminNotice error={error} notice={notice} />
     {!config ? <p role="status" className="py-10 text-sm text-zinc-500">{t('正在读取配置…', 'Loading settings…')}</p> : <form onSubmit={save} className="admin-form"><fieldset disabled={busy} className="min-w-0"><div className="admin-config-groups">
       <AdminConfigSection title={t('服务连接', 'Connection')} description={t('密钥加密保存在服务器。', 'Keys are encrypted and stored on the server.')} summary="api.deepseek.com" icon={Cable} defaultOpen>

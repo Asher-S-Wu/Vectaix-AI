@@ -29,7 +29,7 @@ async function withPage(options, run, authenticated = false) {
 test('首次访问自动识别中英文，手选语言刷新后保持，登录报错按语言显示', { timeout: 120000 }, async () => {
   for (const locale of ['zh-CN', 'en-US']) await withPage({ locale }, async page => {
     await page.goto(base);
-    await page.getByRole('heading', { name: locale === 'en-US' ? 'Sign in to Vrelay AI' : '登录Vrelay AI', exact: true }).waitFor();
+    await page.getByRole('heading', { name: locale === 'en-US' ? 'Sign in to Vrelay AI' : '登录 Vrelay AI', exact: true }).waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), locale);
     const { status, payload } = await page.evaluate(async () => {
       const response = await fetch('/api/admin/models');
@@ -39,7 +39,7 @@ test('首次访问自动识别中英文，手选语言刷新后保持，登录�
     assert.equal(/[\p{Script=Han}]/u.test(payload.error), locale === 'zh-CN');
     await page.getByRole('group', { name: locale === 'en-US' ? 'Interface language' : '界面语言' }).getByRole('button', { name: locale === 'en-US' ? '中文' : 'English', exact: true }).click();
     await page.reload();
-    await page.getByRole('heading', { name: locale === 'en-US' ? '登录Vrelay AI' : 'Sign in to Vrelay AI', exact: true }).waitFor();
+    await page.getByRole('heading', { name: locale === 'en-US' ? '登录 Vrelay AI' : 'Sign in to Vrelay AI', exact: true }).waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), locale === 'en-US' ? 'zh-CN' : 'en-US');
     assert.match(await page.title(), locale === 'en-US' ? /Vrelay AI/ : /Vrelay AI/);
   });

@@ -90,7 +90,7 @@ test('Media 深链接要求登录，普通用户进入后台会返回前台', { 
     const page = await anonymous.newPage();
     await page.goto(`${base}/media/audio`);
     assert.equal(new URL(page.url()).pathname, '/');
-    await page.getByRole('heading', { name: '登录Vrelay AI', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '登录 Vrelay AI', exact: true }).waitFor();
     await anonymous.close();
     await session('192.0.2.212', async member => {
       await member.goto(`${base}/settings?section=admin&adminSection=media`);

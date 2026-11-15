@@ -39,7 +39,7 @@ export default function MediaSettingsPanel() {
       })) };
       const data = await adminRequest('/api/admin/media', { method: 'PUT', body });
       setConfig(data.config); setKeys(emptyKeys());
-      setNotice(['媒体设置已保存，所有用户的Vrelay AI将使用这些服务。', 'Media settings saved. Vrelay AI will use these services for all users.']);
+      setNotice(['媒体设置已保存，所有用户的 Vrelay AI 将使用这些服务。', 'Media settings saved. Vrelay AI will use these services for all users.']);
     } catch (error) { setError(error.message); } finally { setBusy(false); }
   }
   const voiceField = section => <AdminField label={t('默认音色 ID', 'Default voice ID')} value={config[section].voiceId} onChange={event => update(section, 'voiceId', event.target.value)} hint={t('可以在语音工作区中创建与选择音色。', 'Create and select voices in the audio workspace.')} />;

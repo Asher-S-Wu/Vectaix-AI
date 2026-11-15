@@ -7,7 +7,7 @@ export default async function manifest() {
         name: translate(locale, 'Vrelay AI', 'Vrelay AI'),
         short_name: translate(locale, 'Vrelay AI', 'Vrelay AI'),
         lang: localeTag(locale),
-        description: translate(locale, '查资料、分析文件，让Vrelay AI帮你完成工作。', 'Research, analyze files, and complete tasks with Vrelay AI.'),
+        description: translate(locale, '查资料、分析文件，让 Vrelay AI 帮你完成工作。', 'Research, analyze files, and complete tasks with Vrelay AI.'),
         start_url: '/',
         display: 'standalone',
         background_color: '#ffffff',
