@@ -1,3 +1,4 @@
+"use client";
 
 import { useI18n } from "@/lib/client/i18n";
 import { translate } from "@/lib/shared/i18n.mjs";
@@ -7,6 +8,7 @@ import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
 import { Download, ExternalLink, FileText, Globe, Loader2, Search, Terminal, X } from "lucide-react";
 import BrandMark from "../common/BrandMark";
+import avatarStyles from "../common/BrandMark.module.css";
 import { formatAttachmentMeta } from "@/lib/shared/messageAttachments";
 import { toFileDownloadUrl } from "@/lib/shared/fileUrls";
 import {
@@ -21,13 +23,15 @@ function getDomainFromUrl(url) {
   try { return new URL(url).hostname.replace("www.", ""); } catch { return ""; }
 }
 
-export function AIAvatar({ size = 24, className = "" }) {
+export function AIAvatar({ size = 24, className = "", phase = 0 }) {
+  // Blink phases are spread by the caller so a column of replies does not blink together.
   return (
     <span
-      className={`inline-flex items-center justify-center ${className}`.trim()}
+      className={`${avatarStyles.avatar} ${className}`.trim()}
+      data-phase={phase % 4}
       style={{ width: size, height: size }}
     >
-      <BrandMark size={size} />
+      <BrandMark size={size} eyesClassName={avatarStyles.avatarEyes} />
     </span>
   );
 }
@@ -51,11 +55,11 @@ export function LoadingSweepText({ text, className = "", ariaText }) {
   );
 }
 
-export function ResponsiveAIAvatar({ mobileSize = 22, desktopSize = 26 }) {
+export function ResponsiveAIAvatar({ mobileSize = 22, desktopSize = 26, phase = 0 }) {
   return (
     <>
-      <span className="sm:hidden"><AIAvatar size={mobileSize} /></span>
-      <span className="hidden sm:inline"><AIAvatar size={desktopSize} /></span>
+      <span className="sm:hidden"><AIAvatar size={mobileSize} phase={phase} /></span>
+      <span className="hidden sm:inline"><AIAvatar size={desktopSize} phase={phase} /></span>
     </>
   );
 }

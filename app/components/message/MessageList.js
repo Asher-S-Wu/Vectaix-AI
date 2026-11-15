@@ -293,7 +293,7 @@ export default function MessageList({
             >
               {msg.role === "model" && (msg.taskId || msg.thought || hasVisibleContent || (msg.isStreaming && !msg.isWaitingFirstChunk) || hasParts || msg.isSearching || msg.searchError || hasThinkingTimeline || hasToolRuns) && (
                 <div className="flex items-center gap-2 pl-1">
-                  {assistant?.avatarFileId ? <NextImage src={`/api/files/${assistant.avatarFileId}`} alt={assistant.name === "Vrelay AI" ? t("Vrelay AI", "Vrelay AI") : assistant.name} width={24} height={24} unoptimized className="h-6 w-6 rounded-lg object-cover" /> : <AIAvatar size={24} />}
+                  {assistant?.avatarFileId ? <NextImage src={`/api/files/${assistant.avatarFileId}`} alt={assistant.name === "Vrelay AI" ? t("Vrelay AI", "Vrelay AI") : assistant.name} width={24} height={24} unoptimized className="h-6 w-6 rounded-lg object-cover" /> : <AIAvatar size={24} phase={i} />}
                   <span className="text-xs font-medium text-zinc-500">
                     {assistant?.name === "Vrelay AI" ? t("Vrelay AI", "Vrelay AI") : assistant?.name}
                   </span>

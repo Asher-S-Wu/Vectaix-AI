@@ -1,0 +1,12 @@
+.avatar { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; }
+.avatarEyes { transform-box: fill-box; transform-origin: center; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Offset from the standalone face so a list of avatars does not blink in lockstep. */
+  .avatarEyes { animation: avatar-blink 6.8s ease-in-out infinite; }
+  .avatar[data-phase="1"] .avatarEyes { animation-delay: -1.7s; }
+  .avatar[data-phase="2"] .avatarEyes { animation-delay: -3.4s; }
+  .avatar[data-phase="3"] .avatarEyes { animation-delay: -5.1s; }
+}
+
+@keyframes avatar-blink { 0%, 40%, 44%, 74%, 78%, 100% { transform: scaleY(1); } 42%, 76% { transform: scaleY(.08); } }
