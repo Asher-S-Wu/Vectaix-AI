@@ -26,13 +26,13 @@ export default function AuthModal({
       initial={reduceMotion ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: reduceMotion ? 0 : 0.25 }}
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-app-secondary p-4"
+      className="app-shell fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4"
     >
       <motion.div
         initial={reduceMotion ? false : { opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, ease: "easeOut" }}
-        className="auth-modal my-auto w-full max-w-md shrink-0 rounded-3xl bg-white border border-zinc-200 p-6 sm:p-10 relative"
+        className="auth-modal my-auto w-full max-w-md shrink-0 rounded-3xl bg-white border border-zinc-100 p-6 sm:p-10 relative"
       >
 
         <div role="group" aria-label={t("界面语言", "Interface language")} className="mb-4 flex justify-end gap-1 text-xs">{[{ id: "zh", label: "中文" }, { id: "en", label: "English" }].map(option => <button key={option.id} type="button" onClick={() => setLocale(option.id)} aria-pressed={locale === option.id} lang={option.id === "zh" ? "zh-CN" : "en"} className={`rounded-lg px-2.5 py-1.5 transition-colors ${locale === option.id ? "bg-primary/10 text-primary" : "text-zinc-500 hover:bg-zinc-100"}`}>{option.label}</button>)}</div>
@@ -42,11 +42,11 @@ export default function AuthModal({
             animate={{ y: 0, rotate: 0, opacity: 1 }}
             transition={{ type: "spring", damping: 12, stiffness: 180, delay: 0.1 }}
           >
-            <VrelayMascot key={authMode} variant={authMode} size={100} />
+            <VrelayMascot variant={authMode} size={76} />
           </motion.div>
         </div>
         <h1 className="text-xl font-semibold text-center mb-1.5 text-zinc-900">
-          {authMode === "login" ? t("登录Vrelay AI", "Sign in to Vrelay AI") : t("创建Vrelay AI账号", "Create a Vrelay AI account")}
+          {authMode === "login" ? t("登录 Vrelay AI", "Sign in to Vrelay AI") : t("创建 Vrelay AI 账号", "Create a Vrelay AI account")}
         </h1>
         <p className="text-center text-zinc-500 mb-7 text-sm">
           {authMode === "login" ? t("继续处理你的任务和对话", "Continue your tasks and conversations") : t("输入邮箱和密码创建账号", "Enter your email and password to create an account")}

@@ -24,7 +24,7 @@ function getDomainFromUrl(url) {
 export function AIAvatar({ size = 24, className = "" }) {
   return (
     <span
-      className={`inline-flex items-center justify-center overflow-hidden rounded-md ${className}`.trim()}
+      className={`inline-flex items-center justify-center ${className}`.trim()}
       style={{ width: size, height: size }}
     >
       <BrandMark size={size} />

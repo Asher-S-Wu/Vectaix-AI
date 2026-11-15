@@ -44,7 +44,7 @@ export default function VoiceInput({ disabled, onText, onBusyChange, onError }) 
     } catch (error) { if (active.current) onError(error.name === 'NotAllowedError' ? t('请允许使用麦克风后再录音', 'Allow microphone access to record.') : t('无法开始录音，请检查麦克风', 'Could not start recording. Check your microphone.')); finish(); }
   }
   const recording = state === 'recording';
-  return <div className="mb-0.5 flex shrink-0 items-center gap-1">
+  return <div className="flex shrink-0 items-center gap-1">
     <button type="button" disabled={disabled || ['starting', 'transcribing'].includes(state)} onClick={recording ? stop : start} aria-label={recording ? t('结束录音并识别', 'Finish recording and transcribe') : t('语音输入', 'Voice input')} title={recording ? `${seconds}s` : t('语音输入，最长 2 分钟', 'Voice input, up to 2 minutes')} className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors disabled:opacity-40 ${recording ? 'bg-red-100 text-red-600' : 'text-zinc-500 hover:bg-zinc-100 hover:text-primary dark:hover:bg-zinc-800'}`}>
       {['starting', 'transcribing'].includes(state) ? <Loader2 size={18} className="animate-spin" /> : recording ? <Square size={17} /> : <Mic size={19} />}
     </button>

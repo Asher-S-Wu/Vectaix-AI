@@ -107,7 +107,7 @@ export default function HelpCenter({ sections, initialSection, isAdmin, returnTo
               <header className={`${styles.resultsHeading} ${styles.intro}`}>
                 <div className={styles.introCopy}><h2>{t('搜索结果', 'Search results')}</h2>
                 <p role="status">{results.length ? t('找到 {count} 篇相关说明', results.length === 1 ? '{count} matching article' : '{count} matching articles', { count: results.length }) : t('没有找到相关说明。试试“图片”“文件”这样的功能名称。', 'No articles match. Try a feature name such as “images” or “files”.')}</p></div>
-                <VrelayMascot variant="help" size={76} />
+                <VrelayMascot variant="browser" size={52} />
               </header>
               <div className={styles.results}>
                 {results.map(({ section, article }) => <a key={article.id} href={sectionHref(section.id, article.id)} onClick={event => selectSection(event, section.id, article.id)}>
@@ -124,7 +124,7 @@ export default function HelpCenter({ sections, initialSection, isAdmin, returnTo
                   <h2 ref={headingRef} tabIndex={-1}>{t(...current.title)}</h2>
                   <p className={styles.summary}>{t(...current.summary)}</p>
                 </div>
-                <VrelayMascot variant="help" size={96} />
+                <VrelayMascot variant="help" size={52} />
               </header>
               <nav className={styles.articleDirectory} aria-label={t('本节内容', 'In this topic')}>
                 {current.articles.map(article => <a key={article.id} href={`#${article.id}`}>{t(...article.title)}</a>)}

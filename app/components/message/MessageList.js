@@ -23,7 +23,6 @@ import ThinkingBlock from "./ThinkingBlock";
 import ImageLightbox from "../modals/ImageLightbox";
 import ConfirmModal from "../modals/ConfirmModal";
 import VrelayMascot from "../common/VrelayMascot";
-import { ArrowUp, BarChart3, Code2, Compass, Sparkles } from "lucide-react";
 import { useToast } from "../common/ToastProvider";
 import { exportMessageContent } from "@/lib/client/messageExport";
 import {
@@ -39,17 +38,9 @@ import {
   ToolRunCards,
 } from "./MessageListHelpers";
 import {
-  getStarterPrompts,
   isPendingRunText,
   normalizeFallbackToolTimeline,
 } from "./messageListUtils";
-
-const STARTER_ICONS = {
-  sparkles: Sparkles,
-  code: Code2,
-  compass: Compass,
-  chart: BarChart3,
-};
 
 
 export default function MessageList({
@@ -75,8 +66,7 @@ export default function MessageList({
   userAvatar,
   userNickname,
   assistant,
-  onSendStarterPrompt,
-  starterPromptsDisabled = false,
+  home = false,
 }) {
   const { t, locale, formatNumber, localizeMessage } = useI18n();
   const EXPORT_FORMAT_LABELS = { markdown: "Markdown", pdf: "PDF", docx: t("Word 文档", "Word document") };
@@ -223,8 +213,9 @@ export default function MessageList({
   return (
     <div
       ref={listRef}
+      data-message-list=""
       onScroll={onScroll}
-      className={`flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-4 py-4 space-y-4 motion-safe:scroll-smooth motion-reduce:scroll-auto fade-scrollbar mobile-scroll ${fontSizeClass}`}
+      className={`flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-4 motion-safe:scroll-smooth motion-reduce:scroll-auto fade-scrollbar mobile-scroll ${home ? "flex flex-col" : "space-y-4 py-4"} ${fontSizeClass}`}
     >
       <ImageLightbox open={lightboxOpen} onClose={closeLightbox} src={lightboxSrc} />
 
@@ -256,15 +247,8 @@ export default function MessageList({
           </div>
         ) : (
           <div className="vrelay-welcome">
-            <div className="welcome-brand"><VrelayMascot variant="welcome" size={112} /><span className="welcome-note">{t("我是Vrelay AI，今天做点什么？", "Hi, I'm Vrelay AI.")}</span></div>
+            <VrelayMascot variant="welcome" size={84} />
             <h1>{t("你想完成什么？", "What would you like to work on?")}</h1>
-            <p className="welcome-description">{t("输入问题或上传文件，让Vrelay AI帮你查资料、分析数据、起草文稿。", "Ask a question or upload a file. Vrelay AI can research topics, analyze data, and draft documents.")}</p>
-            <div className="welcome-prompts">
-              {getStarterPrompts(locale).map(prompt => {
-                const StarterIcon = STARTER_ICONS[prompt.icon];
-                return <button type="button" key={prompt.title} disabled={starterPromptsDisabled} onClick={() => onSendStarterPrompt?.(prompt.description)} className="welcome-prompt"><StarterIcon size={18} strokeWidth={1.6} /><span>{prompt.title}</span><span aria-hidden="true" className="welcome-prompt-send"><ArrowUp size={15} strokeWidth={2.2} /></span></button>;
-              })}
-            </div>
           </div>
         )
       ) : (

@@ -6,10 +6,11 @@ import Select from '@/app/components/common/Select';
 import { useCallback, useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import NextImage from "next/image";
-import { Folder, FolderInput, Images, LogOut, MoreHorizontal, Pencil, Pin, PinOff, Plus, Settings2, Trash2, X } from "lucide-react";
+import { FolderInput, LogOut, MoreHorizontal, Pencil, Pin, PinOff, Settings2, SquarePen, Trash2, X } from "lucide-react";
 import ConfirmModal from "../modals/ConfirmModal";
 import BrandMark from "../common/BrandMark";
 import Link from "./NavigationMotion";
+import WorkspaceSwitch from "./WorkspaceSwitch";
 
 const MENU_WIDTH = 176;
 const MENU_HEIGHT = 184;
@@ -154,41 +155,38 @@ export default function Sidebar({
   return (
     <>
       <div
-        className={`agent-sidebar workspace-sidebar fixed md:relative z-50 md:z-40 flex w-72 max-w-[85vw] h-full border-r border-zinc-200 flex-col transform-gpu transition-[transform,visibility] duration-300 ease-out will-change-transform ${isOpen ? "translate-x-0" : "-translate-x-full max-md:invisible md:translate-x-0"}`}
+        className={`agent-sidebar workspace-sidebar fixed md:relative z-50 md:z-40 flex w-64 max-w-[85vw] h-full border-r border-zinc-200 md:border-r-0 flex-col transform-gpu transition-[transform,visibility] duration-300 ease-out will-change-transform ${isOpen ? "translate-x-0" : "-translate-x-full max-md:invisible md:translate-x-0"}`}
       >
-        <div className="px-4 pt-4 pb-3 flex items-center gap-2.5">
-          <BrandMark size={36} />
-          <span className="text-[15px] font-semibold text-zinc-800">
-            {t("Vrelay AI", "Vrelay AI")}
-          </span>
-          <button onClick={onClose} type="button" aria-label={t("关闭对话列表", "Close chat list")} className="ml-auto md:hidden p-2 text-zinc-500 hover:bg-zinc-100 rounded-lg transition-colors">
+        <div className="flex items-center px-4 pb-3 pt-4">
+          <div className="brand-lockup"><BrandMark size={26} /><span>{t("Vrelay AI", "Vrelay AI")}</span></div>
+          <button onClick={onClose} type="button" aria-label={t("关闭对话列表", "Close chat list")} className="hover-wash -my-1 ml-auto rounded-lg p-2 text-zinc-500 transition-colors md:hidden">
             <X size={20} />
           </button>
         </div>
 
-        <div className="px-3 pb-3 flex flex-col gap-1">
+        <div className="px-3 pb-3"><WorkspaceSwitch active="agent" onNavigate={onClose} /></div>
+
+        <div className="flex flex-col gap-0.5 px-3 pb-3">
           <button
             onClick={onStartNewChat}
             type="button"
-            className="group flex min-h-11 items-center gap-2.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-700 transition-colors hover:border-primary/40 active:scale-[0.98] dark:border-zinc-700"
+            className="nav-pill flex min-h-10 items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-zinc-800 transition-transform active:scale-[0.98]"
           >
-            <span className="flex items-center justify-center w-6 h-6 rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-white dark:group-hover:text-zinc-950">
-              <Plus size={14} strokeWidth={2.5} />
-            </span>
+            <SquarePen size={16} className="text-zinc-500" />
             {t("新任务", "New task")}
           </button>
-          <Link href="/media" onNavigate={onClose} className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-zinc-600 transition-colors hover:bg-primary/10 hover:text-primary"><Images size={17} />{t("媒体创作", "Media studio")}</Link>
-          {user?.isAdmin && <Link href="/settings?section=admin" onNavigate={onClose} className="flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-zinc-600 transition-colors hover:bg-primary/10 hover:text-primary"><Settings2 size={17} />{t("管理后台", "Admin")}</Link>}
+          {user?.isAdmin && <Link href="/settings?section=admin" onNavigate={onClose} className="hover-wash mt-1 flex min-h-10 items-center gap-2.5 rounded-xl px-3 text-sm text-zinc-600 transition-colors hover:text-zinc-900"><Settings2 size={16} className="text-zinc-500" />{t("管理后台", "Admin")}</Link>}
         </div>
 
-        <div className="px-3 py-3 border-t border-zinc-200">
-          <div className="flex items-center justify-between mb-2 px-1"><span className="text-xs font-medium text-zinc-500 flex items-center gap-1.5"><Folder size={13} />{t("项目", "Projects")}</span><button type="button" onClick={onManageProjects} className="rounded-md px-1.5 py-1 text-xs text-primary hover:bg-primary/10">{t("管理项目", "Manage projects")}</button></div>
+        <div className="px-3 pb-3">
+          <div className="mb-1.5 flex items-center justify-between pl-3 pr-1"><span className="text-xs text-zinc-500">{t("项目", "Projects")}</span><button type="button" onClick={onManageProjects} className="hover-wash rounded-md px-1.5 py-1 text-xs text-zinc-500 transition-colors hover:text-zinc-900">{t("管理项目", "Manage projects")}</button></div>
           <Select ariaLabel={t("筛选项目对话", "Filter chats by project")} value={activeProjectId === null ? "" : activeProjectId} onChange={value => onSelectProject(value === "" ? null : value)} options={[
             { id: "all", label: t("全部对话", "All chats") },
             { id: "", label: t("未归类", "Uncategorized") },
             ...projects.map(project => ({ id: project._id, label: project.name })),
           ]} />
         </div>
+        <p aria-hidden="true" className="px-6 pb-1.5 text-xs text-zinc-500">{t("对话", "Chats")}</p>
         <nav aria-label={t("对话列表", "Chats")} className="flex-1 overflow-y-auto px-3 pb-3 space-y-0.5 fade-scrollbar">
           {!conversationsReady ? (
             <div className="space-y-1 pt-1" aria-hidden="true">
@@ -220,7 +218,7 @@ export default function Sidebar({
             return (
             <div
               key={conv._id}
-              className={`group relative rounded-xl transition-colors ${active ? "bg-white shadow-soft dark:bg-zinc-800" : "hover:bg-zinc-100"}`}
+              className={`group relative rounded-xl transition-colors ${active ? "nav-pill" : "hover-wash"}`}
             >
               {editingId === conv._id ? (
                 <div className="p-1.5">
@@ -241,7 +239,7 @@ export default function Sidebar({
                     type="button"
                     onClick={() => onLoadConversation(conv._id)}
                     aria-current={active ? "page" : undefined}
-                    className={`flex w-full min-h-11 items-center gap-2 py-2.5 pl-3 pr-11 text-left text-sm transition-colors ${active ? "text-primary font-medium" : "text-zinc-600"}`}
+                    className={`flex w-full min-h-10 items-center gap-2 rounded-xl py-2 pl-3 pr-11 text-left text-sm transition-colors ${active ? "font-medium text-zinc-900" : "text-zinc-600"}`}
                   >
                     {conv.pinned && <Pin size={13} className="shrink-0 text-primary" fill="currentColor" aria-hidden="true" />}
                     <span className="truncate">{conv.title}</span>
@@ -252,7 +250,7 @@ export default function Sidebar({
                     aria-label={t("“{title}”的操作", "Actions for “{title}”", { title: conv.title })}
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
-                    className={`absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-zinc-500 transition-opacity hover:bg-zinc-200 hover:text-zinc-800 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 ${menuOpen || active ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+                    className={`hover-wash absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-zinc-500 transition-opacity hover:text-zinc-800 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 ${menuOpen || active ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
                   >
                     <MoreHorizontal size={16} />
                   </button>
@@ -270,14 +268,14 @@ export default function Sidebar({
           })}
         </nav>
 
-        <div className="p-3 border-t border-zinc-200">
+        <div className="p-3">
           {profileReady ? (
             <div className="flex items-center gap-1">
               <button
                 onClick={onOpenProfile}
                 type="button"
                 aria-label={t("设置", "Settings")}
-                className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-zinc-100"
+                className="hover-wash flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 text-left transition-colors"
               >
                 {avatar ? (
                   <NextImage
@@ -286,10 +284,10 @@ export default function Sidebar({
                     width={36}
                     height={36}
                     unoptimized
-                    className="h-9 w-9 shrink-0 rounded-xl object-cover"
+                    className="h-9 w-9 shrink-0 rounded-full object-cover"
                   />
                 ) : (
-                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-sm font-semibold text-primary">
+                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-semibold text-primary">
                     {displayName.slice(0, 1).toUpperCase()}
                   </span>
                 )}

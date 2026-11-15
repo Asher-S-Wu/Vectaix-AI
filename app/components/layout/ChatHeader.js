@@ -6,10 +6,10 @@ import { useI18n } from "@/lib/client/i18n";
 import VrelayMascot from "../common/VrelayMascot";
 import HelpLink from "../common/HelpLink";
 
-export default function ChatHeader({ title, showMascot, onToggleSidebar, onStartNewChat, sidebarOpen, onOpenResources, projectName, userId, tasks, onOpenUsage }) {
+export default function ChatHeader({ title, showMascot, busy, onToggleSidebar, onStartNewChat, sidebarOpen, onOpenResources, projectName, userId, tasks, onOpenUsage }) {
   const { t, locale, setLocale } = useI18n();
   return (
-    <header className="z-40 flex min-h-14 items-center gap-1 border-b border-zinc-200 bg-[var(--bg-primary)] px-2 py-2 max-[420px]:flex-wrap sm:px-4">
+    <header className={`z-40 flex min-h-14 items-center gap-1 border-b px-2 py-1.5 transition-colors max-[420px]:flex-wrap sm:px-4 ${showMascot ? "border-zinc-100" : "border-transparent"}`}>
       <button
         onClick={onToggleSidebar}
         type="button"
@@ -19,10 +19,10 @@ export default function ChatHeader({ title, showMascot, onToggleSidebar, onStart
       >
         <Menu size={20} />
       </button>
-      {showMascot && <VrelayMascot variant="chat" size={44} />}
-      <h1 className="min-w-0 flex-1 truncate px-1 text-sm font-medium text-zinc-800 sm:px-0">
+      {showMascot && <VrelayMascot variant="chat" busy={busy} size={30} />}
+      {showMascot ? <h1 className="min-w-0 flex-1 truncate px-1 text-sm font-medium text-zinc-800 sm:px-0">
         {title || t("新任务", "New task")}
-      </h1>
+      </h1> : <span className="flex-1" />}
       <div className="flex shrink-0 items-center max-[420px]:w-full max-[420px]:justify-end sm:gap-1">
         {userId && <HelpLink />}
         <button type="button" onClick={() => setLocale(locale === "zh" ? "en" : "zh")} lang={locale === "zh" ? "en" : "zh"} aria-label={t("切换为 English", "Switch to 中文")} className="rounded-lg px-2 py-2 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-primary">

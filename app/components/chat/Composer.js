@@ -138,10 +138,10 @@ function ComposerDraft({ loading, isStreaming, isWaitingForAI, onSend, onStop })
   };
 
   return (
-    <div className="max-w-4xl mx-auto w-full relative">
+    <div className="composer-inner max-w-4xl mx-auto w-full relative">
       <div
         data-dragging={dragging ? "true" : undefined}
-        className="composer-shell relative rounded-[24px] p-3 md:p-4"
+        className="composer-shell relative rounded-[22px] px-3 pb-2.5 pt-3"
         onDragOver={event => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); event.dataTransfer.dropEffect = busy ? "none" : "copy"; if (!busy) setDragging(true); } }}
         onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
         onDrop={event => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); setDragging(false); if (!busy) void addAttachments(Array.from(event.dataTransfer.files)); } }}
@@ -155,12 +155,6 @@ function ComposerDraft({ loading, isStreaming, isWaitingForAI, onSend, onStop })
             <button type="button" disabled={busy} aria-label={t("移除 {name}", "Remove {name}", { name: file.name })} onClick={() => void removeAttachment(file.fileId)} className="rounded-full p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 disabled:opacity-40 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"><X size={14} /></button>
           </li>)}
         </ul>}
-        <div className="flex items-end gap-2">
-        <input ref={fileInputRef} type="file" multiple accept={attachmentAccept} aria-label={t("选择图片或附件", "Choose images or attachments")} className="hidden" disabled={busy || attachments.length >= MAX_CHAT_ATTACHMENTS} onChange={event => { const files = Array.from(event.target.files); event.target.value = ""; void addAttachments(files); }} />
-        <button type="button" aria-label={t("上传图片或附件", "Upload images or attachments")} title={t("上传图片或附件，最多 5 个，每个 20 MB", "Upload up to 5 images or attachments, 20 MB each")} disabled={busy || attachments.length >= MAX_CHAT_ATTACHMENTS} onClick={() => fileInputRef.current.click()} className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-primary disabled:opacity-40 dark:hover:bg-zinc-800">
-          {operation === "upload" ? <Loader2 size={19} className="animate-spin" /> : <Paperclip size={19} />}
-        </button>
-        <VoiceInput disabled={loading || Boolean(operation)} onBusyChange={value => { operationLock.current = value; setVoiceBusy(value); }} onText={text => setInput(current => `${current}${current && text ? '\n' : ''}${text}`)} onError={setError} />
         <textarea
           ref={textareaRef}
           value={input}
@@ -171,13 +165,19 @@ function ComposerDraft({ loading, isStreaming, isWaitingForAI, onSend, onStop })
           onBlur={() => setIsFocused(false)}
           aria-label={t("消息", "Message")}
           placeholder={t("输入问题或描述任务，也可以添加文件…", "Ask a question, describe a task, or attach files…")}
-          className="flex-1 min-w-0 bg-transparent border-none outline-none focus:ring-0 text-base md:text-[15px] text-zinc-800 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 resize-none py-2 min-h-[44px] transition-all no-scrollbar"
+          className="block w-full bg-transparent border-none outline-none focus:ring-0 text-base md:text-[15px] text-zinc-800 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 resize-none px-1.5 py-2 min-h-[44px] no-scrollbar"
           rows={1}
         />
+        <div className="mt-1 flex items-center gap-1">
+        <input ref={fileInputRef} type="file" multiple accept={attachmentAccept} aria-label={t("选择图片或附件", "Choose images or attachments")} className="hidden" disabled={busy || attachments.length >= MAX_CHAT_ATTACHMENTS} onChange={event => { const files = Array.from(event.target.files); event.target.value = ""; void addAttachments(files); }} />
+        <button type="button" aria-label={t("上传图片或附件", "Upload images or attachments")} title={t("上传图片或附件，最多 5 个，每个 20 MB", "Upload up to 5 images or attachments, 20 MB each")} disabled={busy || attachments.length >= MAX_CHAT_ATTACHMENTS} onClick={() => fileInputRef.current.click()} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-primary disabled:opacity-40 dark:hover:bg-zinc-800">
+          {operation === "upload" ? <Loader2 size={19} className="animate-spin" /> : <Paperclip size={19} />}
+        </button>
+        <VoiceInput disabled={loading || Boolean(operation)} onBusyChange={value => { operationLock.current = value; setVoiceBusy(value); }} onText={text => setInput(current => `${current}${current && text ? '\n' : ''}${text}`)} onError={setError} />
         <button
           onClick={canStop ? onStop : handleSend}
           disabled={!canStop && (busy || (!input.trim() && !attachments.length))}
-          className={`mb-0.5 flex shrink-0 items-center justify-center w-9 h-9 rounded-full transition-all duration-200 active:scale-90 disabled:cursor-not-allowed ${canStop
+          className={`ml-auto flex shrink-0 items-center justify-center w-9 h-9 rounded-full transition-all duration-200 active:scale-90 disabled:cursor-not-allowed ${canStop
             ? "bg-red-500 hover:bg-red-600 text-white shadow-soft"
             : "btn-primary disabled:bg-zinc-200 dark:disabled:bg-zinc-800 disabled:text-zinc-400 dark:disabled:text-zinc-600 disabled:shadow-none"}`}
           type="button"

@@ -51,7 +51,7 @@ export function NavigationMotionProvider({ children }) {
     navigation.current = null;
     setPendingHref(null);
     delete document.documentElement.dataset.routeLeaving;
-    document.documentElement.dataset.routeEntering = "true";
+    document.documentElement.dataset.routeEntering = document.documentElement.dataset.navigationKind === "mode" ? "mode" : "page";
     delete document.documentElement.dataset.navigationKind;
     entryTimer.current = setTimeout(() => {
       delete document.documentElement.dataset.routeEntering;

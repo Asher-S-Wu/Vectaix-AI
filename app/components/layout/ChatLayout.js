@@ -8,6 +8,7 @@ import { ChevronDown } from "lucide-react";
 import ChatHeader from "./ChatHeader";
 import Composer from "../chat/Composer";
 import MessageList from "../message/MessageList";
+import StarterPrompts from "../message/StarterPrompts";
 import Sidebar from "./Sidebar";
 
 export default function ChatLayout({
@@ -67,8 +68,9 @@ export default function ChatLayout({
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [sidebarOpen, onCloseSidebar]);
+  const isHome = messages.length === 0 && !loading;
   return (
-    <div className="app-root flex overflow-hidden" style={{ backgroundColor: 'var(--bg-primary)' }}>
+    <div className="app-root app-shell flex overflow-hidden">
       <Sidebar projects={projects} activeProjectId={activeProjectId} onSelectProject={onSelectProject} onManageProjects={onManageProjects} onMoveConversation={onMoveConversation} isOpen={sidebarOpen} conversations={conversations} conversationsReady={conversationsReady} conversationsError={conversationsError} onRetryConversations={onRetryConversations} currentConversationId={currentConversationId} user={user} avatar={userAvatar} nickname={nickname} profileReady={isSettingsReady} onStartNewChat={onStartNewChat} onLoadConversation={onLoadConversation} onDeleteConversation={onDeleteConversation} onRenameConversation={onRenameConversation} onTogglePinConversation={onTogglePinConversation} onOpenProfile={onOpenProfile} onLogout={onLogout} onClose={onCloseSidebar} />
       <AnimatePresence>
         {sidebarOpen ? (
@@ -86,10 +88,11 @@ export default function ChatLayout({
           />
         ) : null}
       </AnimatePresence>
-      <div style={{ viewTransitionName: "workspace-content" }} className="min-w-0 flex-1 flex flex-col w-full h-full relative overflow-hidden">
+      <div style={{ viewTransitionName: "workspace-content" }} className="app-panel relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <ChatHeader
           title={conversations.find(conversation => conversation._id === currentConversationId)?.title}
-          showMascot={messages.length > 0 || loading}
+          showMascot={!isHome}
+          busy={loading || Boolean(composerProps?.isStreaming)}
           onToggleSidebar={onToggleSidebar}
           onStartNewChat={onStartNewChat}
           sidebarOpen={sidebarOpen}
@@ -99,8 +102,9 @@ export default function ChatLayout({
           tasks={tasks}
           onOpenUsage={onOpenUsage}
         />
-        <main className="flex-1 flex flex-col min-h-0 relative">
+        <main className="chat-main" data-home={isHome || undefined}>
           <MessageList
+            home={isHome}
             tasks={tasks}
             messages={messages}
             loading={loading}
@@ -120,8 +124,6 @@ export default function ChatLayout({
             onDeleteUserMessage={onDeleteUserMessage}
             onRegenerateModelMessage={onRegenerateModelMessage}
             onStartEdit={onStartEdit}
-            onSendStarterPrompt={(text) => composerProps?.onSend?.({ text, attachments: [] })}
-            starterPromptsDisabled={Boolean(composerProps?.loading)}
             userAvatar={userAvatar}
             userNickname={nickname}
             assistant={assistant}
@@ -153,6 +155,9 @@ export default function ChatLayout({
               </div>
             )}
             <Composer {...composerProps} />
+          </div>
+          <div className="home-tray">
+            {isHome && <StarterPrompts disabled={Boolean(composerProps?.loading)} onSend={text => composerProps?.onSend?.({ text, attachments: [] })} />}
           </div>
         </main>
       </div>
