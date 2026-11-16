@@ -7,7 +7,7 @@ import { adminGuide } from '@/lib/server/help/admin-guide';
 import HelpCenter from '@/app/components/help/HelpCenter';
 
 export async function generateMetadata() {
-  return { title: translate(await getLocale(), '帮助文档 · Vrelay AI', 'Help docs · Vrelay AI') };
+  return { title: translate(await getLocale(), '帮助文档 · Vectaix AI', 'Help docs · Vectaix AI') };
 }
 
 export default async function HelpPage({ searchParams }) {

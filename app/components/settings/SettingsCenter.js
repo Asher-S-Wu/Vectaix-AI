@@ -13,7 +13,7 @@ import BackupsPanel from './panels/BackupsPanel';
 import PermissionsPanel from './panels/PermissionsPanel';
 import UsagePanel from './panels/UsagePanel';
 import AdminPanel, { getAdminSection } from '../admin/AdminPanel';
-import VrelayMascot from '../common/VrelayMascot';
+import VectaixMascot from '../common/VectaixMascot';
 
 const panels = { general: GeneralPanel, assistant: AssistantPanel, connections: ConnectionsPanel, browser: BrowserPanel, files: FilesPanel, backups: BackupsPanel, permissions: PermissionsPanel, usage: UsagePanel, admin: AdminPanel };
 const navigationItemClassName = 'relative isolate flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors max-md:py-3';
@@ -64,7 +64,7 @@ export default function SettingsCenter({ user, initialSection, initialAdminSecti
           <Link href={returnTo} className="hover-wash -ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-zinc-500 transition-colors hover:text-zinc-900"><ArrowLeft size={16} />{returnTo.startsWith('/media') ? t('返回媒体创作', 'Back to Media studio') : t("返回对话", "Back to chat")}</Link>
           <div className="mt-3 flex items-center justify-between gap-3">
             <div className="min-w-0"><h1 className="text-2xl font-semibold">{t("设置", "Settings")}</h1><p className="mt-2 truncate text-xs text-zinc-500">{user.email}</p></div>
-            <div className="shrink-0 md:hidden"><VrelayMascot variant="settings" size={44} /></div>
+            <div className="shrink-0 md:hidden"><VectaixMascot variant="settings" size={44} /></div>
           </div>
         </div>
         <nav aria-label={t("设置分类", "Settings categories")} className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-6">
@@ -77,7 +77,7 @@ export default function SettingsCenter({ user, initialSection, initialAdminSecti
             <button type="button" className="-ml-2 mb-2 flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-zinc-500 hover:bg-zinc-100 hover:text-primary md:hidden" onClick={() => animateChange(() => setMobileDetail(false), "settings")}><ArrowLeft size={16} />{t("全部设置", "All settings")}</button>
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0"><h2 className="text-xl font-semibold">{current[1]}</h2><p className="mt-1 text-sm text-zinc-500">{current[3]}</p></div>
-              <VrelayMascot variant={mascotVariant} size={44} />
+              <VectaixMascot variant={mascotVariant} size={44} />
             </div>
           </div>
         </header>

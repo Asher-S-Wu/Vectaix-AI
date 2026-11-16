@@ -131,7 +131,7 @@ export default function ChatApp({ initialUser }) {
     previousView.current = view.pathname;
   }, [view.pathname, user, fetchSettings]);
   useEffect(() => {
-    document.title = helpOpen ? t('帮助文档 · Vrelay AI', 'Help docs · Vrelay AI') : view.pathname === '/settings' ? t('设置 · Vrelay AI', 'Settings · Vrelay AI') : t('Vrelay AI · AI 工作助手', 'Vrelay AI · AI workspace');
+    document.title = helpOpen ? t('帮助文档 · Vectaix AI', 'Help docs · Vectaix AI') : view.pathname === '/settings' ? t('设置 · Vectaix AI', 'Settings · Vectaix AI') : t('Vectaix AI · AI 工作助手', 'Vectaix AI · AI workspace');
   }, [view.pathname, helpOpen, t]);
 
   const {

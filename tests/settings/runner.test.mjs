@@ -62,7 +62,7 @@ test('真实任务队列完成计划、只读子助手与交付，六次模型�
   const { saveAdminModelSettings } = await import('../../lib/server/models/service.js');
   const { DEFAULT_MODEL_SETTINGS } = await import('../../lib/server/models/config.js');
   const { createTask } = await import('../../lib/server/workbench/tasks.js');
-  const state = globalThis.__vrelayWorkbench;
+  const state = globalThis.__vectaixWorkbench;
   try {
     await dbConnect();
     await ensureCreditTransactionIndexes();
@@ -141,6 +141,6 @@ test('真实任务队列完成计划、只读子助手与交付，六次模型�
     await rm(directory, { recursive: true, force: true });
     t.mock.restoreAll();
     syncBuiltinESMExports();
-    delete globalThis.__vrelayWorkbench;
+    delete globalThis.__vectaixWorkbench;
   }
 });

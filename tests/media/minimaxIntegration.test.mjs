@@ -280,7 +280,7 @@ test("复刻接口校验授权和样本后上传，记录降噪选项；失败�
   assert.equal(response.status, 201);
   const { voice } = await response.json();
   assert.equal(voice.status, "pending_activation");
-  assert.match(cloned.voice_id, /^Vrelay[0-9a-f]{32}$/);
+  assert.match(cloned.voice_id, /^Vectaix[0-9a-f]{32}$/);
   assert.deepEqual([cloned.file_id, cloned.need_noise_reduction, cloned.need_volume_normalization], [987654321, true, false]);
   const saved = await Voice.findOne({ profileId: voice.profileId }).lean();
   assert.deepEqual([String(saved.userId), saved.voiceId, saved.needNoiseReduction, saved.activatedAt], [member.userId, cloned.voice_id, true, null]);

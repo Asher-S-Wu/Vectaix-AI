@@ -8,7 +8,7 @@ const active = new Set(['queued','running','waiting_media','waiting_approval']);
 export default function TaskNotifications({userId}) {
   const pathname = usePathname();
   const { t } = useI18n();
-  const notify = useEffectEvent(task => new Notification(t("Vrelay AI 任务更新", "Vrelay AI task update"), {body:task.status === "completed" ? t("任务已完成，打开对话查看结果。", "Task completed. Open the conversation to see the result.") : t("任务已结束，打开对话查看详情。", "Task ended. Open the conversation for details."), tag:task._id}));
+  const notify = useEffectEvent(task => new Notification(t("Vectaix AI 任务更新", "Vectaix AI task update"), {body:task.status === "completed" ? t("任务已完成，打开对话查看结果。", "Task completed. Open the conversation to see the result.") : t("任务已结束，打开对话查看详情。", "Task ended. Open the conversation for details."), tag:task._id}));
   useEffect(()=>{
     if (!userId || !('Notification' in window)) return;
     let disposed = false, timer;

@@ -23,8 +23,8 @@ function reportLegacyCleanupState(result) {
 
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  if (globalThis.__vrelayStorageCleanupStarted) return;
-  globalThis.__vrelayStorageCleanupStarted = true;
+  if (globalThis.__vectaixStorageCleanupStarted) return;
+  globalThis.__vectaixStorageCleanupStarted = true;
 
   try {
     // 先只加载无自动建索引副作用的管理员校验依赖，再打开其他模型。
@@ -69,9 +69,10 @@ export async function register() {
       cleanupOrphanedStorageFiles(),
     ]);
 
-    const { migrateUserCapabilities, migrateServiceCredentials } = await import("@/lib/server/settings/migration");
+    const { migrateUserCapabilities, migrateServiceCredentials, migrateApplicationBrand } = await import("@/lib/server/settings/migration");
     await migrateServiceCredentials();
     await migrateUserCapabilities();
+    await migrateApplicationBrand();
     const { migrateGlobalSkills } = await import('@/lib/server/skills/service');
     await migrateGlobalSkills();
 
@@ -134,7 +135,7 @@ export async function register() {
     const costTimer = setInterval(reconcileCosts, COST_RECONCILE_INTERVAL_MS);
     costTimer.unref?.();
   } catch (error) {
-    delete globalThis.__vrelayStorageCleanupStarted;
+    delete globalThis.__vectaixStorageCleanupStarted;
     throw error;
   }
 }

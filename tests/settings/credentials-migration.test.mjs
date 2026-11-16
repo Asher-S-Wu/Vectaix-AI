@@ -13,7 +13,8 @@ process.env.ELEVENLABS_API_KEY = 'test-existing-audio-key';
 const { default: dbConnect } = await import('../../lib/db.js');
 const { default: PlatformSettings } = await import('../../models/PlatformSettings.js');
 const { default: MediaSettings } = await import('../../models/MediaSettings.js');
-const { migrateServiceCredentials } = await import('../../lib/server/settings/migration.js');
+const { default: UserSettings } = await import('../../models/UserSettings.js');
+const { migrateServiceCredentials, migrateApplicationBrand } = await import('../../lib/server/settings/migration.js');
 const { getAdminModelSettings, getModelConnection, saveAdminModelSettings } = await import('../../lib/server/models/service.js');
 const { DEFAULT_MODEL_SETTINGS } = await import('../../lib/server/models/config.js');
 const { DEFAULT_MEDIA_SETTINGS, getMediaSettings } = await import('../../lib/server/media/settings.js');
@@ -23,11 +24,39 @@ await dbConnect();
 test.beforeEach(async () => {
   await PlatformSettings.deleteMany({});
   await MediaSettings.deleteMany({});
+  await UserSettings.deleteMany({});
   await mongoose.connection.collection('settings_migrations').deleteMany({});
 });
 test.after(async () => {
   await mongoose.disconnect();
   await mongo.stop();
+});
+
+test('合并品牌只更新默认名称，保留自定义名称、密钥和助手设置', async () => {
+  const userId = new mongoose.Types.ObjectId(), customUserId = new mongoose.Types.ObjectId();
+  await UserSettings.create([
+    { userId, assistant: { name: 'Vrelay AI', instructions: '保留工作要求', language: 'zh-CN' } },
+    { userId: customUserId, assistant: { name: '我的助手' } },
+  ]);
+  const encryptedApiKey = encryptSecret('existing-key', 'platform:model');
+  await PlatformSettings.create({ _id: 'platform', modelConfig: { ...DEFAULT_MODEL_SETTINGS, displayName: 'Vrelay AI', encryptedApiKey } });
+  await mongoose.connection.collection('settings_migrations').insertOne({ _id: 'vrelay-service-credentials-v1' });
+  await migrateApplicationBrand();
+  assert.deepEqual((await UserSettings.findOne({ userId }).lean()).assistant, { name: 'Vectaix AI', instructions: '保留工作要求', language: 'zh-CN' });
+  assert.equal((await UserSettings.findOne({ userId: customUserId }).lean()).assistant.name, '我的助手');
+  const stored = await PlatformSettings.findById('platform').lean();
+  assert.equal(stored.modelConfig.displayName, 'Vectaix AI');
+  assert.deepEqual(stored.modelConfig.encryptedApiKey, encryptedApiKey);
+  assert.ok(await mongoose.connection.collection('settings_migrations').findOne({ _id: 'vrelay-service-credentials-v1' }));
+  await UserSettings.updateOne({ userId }, { $set: { 'assistant.name': 'Vrelay AI' } });
+  await migrateApplicationBrand();
+  assert.equal((await UserSettings.findOne({ userId }).lean()).assistant.name, 'Vrelay AI');
+});
+
+test('合并品牌保留管理员自定义的模型名称', async () => {
+  await PlatformSettings.create({ _id: 'platform', modelConfig: { ...DEFAULT_MODEL_SETTINGS, displayName: '团队专用模型' } });
+  await migrateApplicationBrand();
+  assert.equal((await PlatformSettings.findById('platform').lean()).modelConfig.displayName, '团队专用模型');
 });
 
 test('已有模型和媒体环境密钥自动导入后台，重启保留后续修改和清除', async () => {

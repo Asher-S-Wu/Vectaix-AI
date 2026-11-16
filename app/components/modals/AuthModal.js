@@ -3,7 +3,7 @@
 import { useI18n } from '@/lib/client/i18n';
 import { motion, useReducedMotion } from "framer-motion";
 import { Loader2 } from "lucide-react";
-import VrelayMascot from "../common/VrelayMascot";
+import VectaixMascot from "../common/VectaixMascot";
 
 export default function AuthModal({
   authMode,
@@ -42,11 +42,11 @@ export default function AuthModal({
             animate={{ y: 0, rotate: 0, opacity: 1 }}
             transition={{ type: "spring", damping: 12, stiffness: 180, delay: 0.1 }}
           >
-            <VrelayMascot variant={authMode} size={76} />
+            <VectaixMascot variant={authMode} size={76} />
           </motion.div>
         </div>
         <h1 className="text-xl font-semibold text-center mb-1.5 text-zinc-900">
-          {authMode === "login" ? t("登录 Vrelay AI", "Sign in to Vrelay AI") : t("创建 Vrelay AI 账号", "Create a Vrelay AI account")}
+          {authMode === "login" ? t("登录 Vectaix AI", "Sign in to Vectaix AI") : t("创建 Vectaix AI 账号", "Create a Vectaix AI account")}
         </h1>
         <p className="text-center text-zinc-500 mb-7 text-sm">
           {authMode === "login" ? t("继续处理你的任务和对话", "Continue your tasks and conversations") : t("输入邮箱和密码创建账号", "Enter your email and password to create an account")}
@@ -98,7 +98,7 @@ export default function AuthModal({
         {authMode === "login" && <button type="button" disabled={loading} onClick={onPasskey} className="mt-3 w-full rounded-xl border border-zinc-200 py-3 text-sm font-medium text-zinc-700 transition-colors hover:border-primary/40 hover:bg-zinc-50 disabled:opacity-50 disabled:cursor-not-allowed">{t("使用通行密钥登录", "Sign in with a passkey")}</button>}
 
         <p className="text-center mt-6 text-zinc-500 text-sm">
-          {authMode === "login" ? t("还没有账号？", "New to Vrelay AI?") : t("已有账号？", "Already have an account?")}
+          {authMode === "login" ? t("还没有账号？", "New to Vectaix AI?") : t("已有账号？", "Already have an account?")}
           <button
             onClick={onToggleMode}
             className="text-primary hover:underline font-medium ml-1"

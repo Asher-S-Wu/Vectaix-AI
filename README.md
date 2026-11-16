@@ -1,17 +1,17 @@
-# Vrelay AI
+# Vectaix AI
 
-[GitHub](https://github.com/Asher-S-Wu/Vrelay-AI)
+[GitHub](https://github.com/Asher-S-Wu/Vectaix-AI)
 
 English | [简体中文](README_ZH.md)
 
-Vrelay AI is an AI agent workspace for tasks that take more than one step. Describe what you need, and it can plan the work, gather information, and create documents, spreadsheets, or media files.
+Vectaix AI is an AI agent workspace for tasks that take more than one step. Describe what you need, and it can plan the work, gather information, and create documents, spreadsheets, or media files.
 
 ## Workbench
 
-- Vrelay AI stores conversations and project data in MongoDB and keeps files on a private mounted volume.
+- Vectaix AI stores conversations and project data in MongoDB and keeps files on a private mounted volume.
 - For tasks with a plan, you can follow progress and review tool results and output files.
 - The workbench can search the web, read pages, work with files and spreadsheets, control a browser, and use tools from MCP connections.
-- Vrelay AI can delegate independent research to a read-only assistant and check its sources before using the findings.
+- Vectaix AI can delegate independent research to a read-only assistant and check its sources before using the findings.
 - For longer tasks, the assistant can save progress and summarize the context. You can stop a running task.
 - The interface has light and dark themes, a mobile layout, and keyboard controls.
 
@@ -27,7 +27,7 @@ Choose the display name, reasoning effort, output limit, and Stella or Tide voic
 
 ### Global skills
 
-The Global skills panel uses Skills CLI to install skills from public GitHub repositories and to update or remove installed skills. Enabled skills are available to all users. Vrelay AI reads the relevant instructions and attachments as needed.
+The Global skills panel uses Skills CLI to install skills from public GitHub repositories and to update or remove installed skills. Enabled skills are available to all users. Vectaix AI reads the relevant instructions and attachments as needed.
 
 MongoDB stores skill contents and attachments. Skills CLI works under `STORAGE_ROOT/skills`.
 
@@ -35,13 +35,13 @@ MongoDB stores skill contents and attachments. Skills CLI works under `STORAGE_R
 
 Open Images and audio in Admin (`/settings?section=admin&adminSection=media`) to configure service URLs, API keys, and shared settings. Use the Image generation and Text to speech tabs to manage image settings and voices.
 
-Once the services are set up, users can ask Vrelay AI to generate images or speech. The app keeps each user's generated files and usage costs separate.
+Once the services are set up, users can ask Vectaix AI to generate images or speech. The app keeps each user's generated files and usage costs separate.
 
 The server encrypts model and media API keys with `APP_SECRETS_KEY`. Admin shows whether each key has been saved.
 
 ## Deploy on Railway
 
-Vrelay AI uses Node.js 26, Next.js 16, React 19, and MongoDB. Deploy with the included `railpack.json` and mount a persistent volume. The Railpack configuration includes Git for Skills CLI.
+Vectaix AI uses Node.js 26, Next.js 16, React 19, and MongoDB. Deploy with the included `railpack.json` and mount a persistent volume. The Railpack configuration includes Git for Skills CLI.
 
 | Environment variable | Purpose |
 | --- | --- |

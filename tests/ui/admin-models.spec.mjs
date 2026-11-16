@@ -9,7 +9,7 @@ test('管理员保存一个DeepSeek密钥、思考强度和对话音色', { time
     assert.equal((await context.request.post(`${base}/api/auth/login`, { data: { email: 'admin@example.test', password: 'Vrelay-Test-2026!' } })).status(), 200);
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    let config = { baseUrl: 'https://api.deepseek.com', protocol: 'responses', modelId: 'deepseek-flash', displayName: 'Vrelay AI', maxOutputTokens: 32768, reasoningEffort: 'high', voiceId: 'stella', hasApiKey: false }, submitted;
+    let config = { baseUrl: 'https://api.deepseek.com', protocol: 'responses', modelId: 'deepseek-flash', displayName: 'Vectaix AI', maxOutputTokens: 32768, reasoningEffort: 'high', voiceId: 'stella', hasApiKey: false }, submitted;
     await page.route('**/api/admin/models', route => {
       if (route.request().method() === 'PUT') { submitted = route.request().postDataJSON(); const { apiKey: _key, ...values } = submitted; config = { ...values, hasApiKey: true }; }
       return route.fulfill({ json: { config } });

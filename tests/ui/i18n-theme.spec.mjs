@@ -29,7 +29,7 @@ async function withPage(options, run, authenticated = false) {
 test('首次访问自动识别中英文，手选语言刷新后保持，登录报错按语言显示', { timeout: 120000 }, async () => {
   for (const locale of ['zh-CN', 'en-US']) await withPage({ locale }, async page => {
     await page.goto(base);
-    await page.getByRole('heading', { name: locale === 'en-US' ? 'Sign in to Vrelay AI' : '登录 Vrelay AI', exact: true }).waitFor();
+    await page.getByRole('heading', { name: locale === 'en-US' ? 'Sign in to Vectaix AI' : '登录 Vectaix AI', exact: true }).waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), locale);
     const { status, payload } = await page.evaluate(async () => {
       const response = await fetch('/api/admin/models');
@@ -39,9 +39,9 @@ test('首次访问自动识别中英文，手选语言刷新后保持，登录�
     assert.equal(/[\p{Script=Han}]/u.test(payload.error), locale === 'zh-CN');
     await page.getByRole('group', { name: locale === 'en-US' ? 'Interface language' : '界面语言' }).getByRole('button', { name: locale === 'en-US' ? '中文' : 'English', exact: true }).click();
     await page.reload();
-    await page.getByRole('heading', { name: locale === 'en-US' ? '登录 Vrelay AI' : 'Sign in to Vrelay AI', exact: true }).waitFor();
+    await page.getByRole('heading', { name: locale === 'en-US' ? '登录 Vectaix AI' : 'Sign in to Vectaix AI', exact: true }).waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), locale === 'en-US' ? 'zh-CN' : 'en-US');
-    assert.match(await page.title(), locale === 'en-US' ? /Vrelay AI/ : /Vrelay AI/);
+    assert.match(await page.title(), locale === 'en-US' ? /Vectaix AI/ : /Vectaix AI/);
   });
 });
 
@@ -63,7 +63,7 @@ test('英文覆盖所有设置与管理页面，保留中文用户内容，桌�
       const han = await page.locator('body').innerText();
       const displaysFileNames = ['/settings?section=files', '/settings?section=usage'].includes(route);
       const interfaceText = displaysFileNames ? userNames.reduce((text, name) => text.replaceAll(name, ''), han) : han;
-      assert.equal(/[\p{Script=Han}]/u.test(interfaceText.replaceAll('中文', '').replaceAll('Vrelay AI', '')), false, `${route}: ${han}`);
+      assert.equal(/[\p{Script=Han}]/u.test(interfaceText.replaceAll('中文', '').replaceAll('Vectaix AI', '')), false, `${route}: ${han}`);
       if (route === '/settings?section=files') assert.ok(await page.getByText(filename, { exact: true }).count() > 0, '界面语言切换后保留用户的中文文件名');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route);
     }

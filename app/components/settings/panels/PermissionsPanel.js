@@ -19,7 +19,7 @@ export default function PermissionsPanel() {
     if (enabled && key === 'notifications') {
       if (!('Notification' in window)) throw new Error(t("当前浏览器不支持页面通知", "Notifications are unavailable in this browser."));
       if (await Notification.requestPermission() !== 'granted') throw new Error(t("通知权限未获允许", "Allow notifications in your browser settings."));
-      try { const notification = new Notification(t("Vrelay AI 通知已开启", "Vrelay AI notifications enabled"), {body:t("页面打开期间，任务完成后会在这里提醒你。", "While this page is open, you will receive a notification when a task finishes.")}); setTimeout(()=>notification.close(),3000); } catch { throw new Error(t("当前浏览器不支持页面通知", "Notifications are unavailable in this browser.")); }
+      try { const notification = new Notification(t("Vectaix AI 通知已开启", "Vectaix AI notifications enabled"), {body:t("页面打开期间，任务完成后会在这里提醒你。", "While this page is open, you will receive a notification when a task finishes.")}); setTimeout(()=>notification.close(),3000); } catch { throw new Error(t("当前浏览器不支持页面通知", "Notifications are unavailable in this browser.")); }
     }
     panel.setData(await apiJson('/api/settings', { method: 'PUT', body: { permissions: { [key]: enabled } } }));
   };

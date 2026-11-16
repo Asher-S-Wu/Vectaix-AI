@@ -4,32 +4,32 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useI18n } from '@/lib/client/i18n';
 import { EYE_Y, LOWER_LID_RADIUS, mascotFace } from './mascotGeometry';
-import styles from './VrelayMascot.module.css';
+import styles from './VectaixMascot.module.css';
 
 const characters = {
-  welcome: { outline: 'round', eyes: 'open', idle: 'float', activity: ['Vrelay AI 正在等你开口', 'Vrelay AI is ready when you are'] },
-  chat: { outline: 'round', eyes: 'soft', look: [0, 1], idle: 'sway', activity: ['Vrelay AI 正在听你说', 'Vrelay AI is listening'] },
-  thinking: { outline: 'pebble', eyes: 'dot', look: [2.5, -3.5], idle: 'think', gaze: 'ponder', activity: ['Vrelay AI 正在转着眼睛思考', 'Vrelay AI is thinking it over'] },
-  login: { outline: 'round', eyes: 'open', look: [2, 0], idle: 'peek', activity: ['Vrelay AI 正在探头等你', 'Vrelay AI is peeking out to welcome you'] },
-  register: { outline: 'drop', eyes: 'happy', idle: 'bounce', activity: ['Vrelay AI 开心地弯起了眼睛', 'Vrelay AI is beaming at a new friend'] },
-  studio: { tone: 'sun', outline: 'round', eyes: 'wink', idle: 'sway', activity: ['Vrelay AI 朝你眨了眨眼，准备开工', 'Vrelay AI winks, ready to create'] },
-  image: { tone: 'sun', outline: 'stone', eyes: 'wide', idle: 'float', gaze: 'scan', activity: ['Vrelay AI 正在左右打量画面', 'Vrelay AI is sizing up the canvas'] },
-  audio: { tone: 'sun', outline: 'wide', eyes: 'happy', idle: 'groove', activity: ['Vrelay AI 正跟着节奏摇摆', 'Vrelay AI is swaying to the beat'] },
-  media: { tone: 'sun', outline: 'stone', eyes: 'wink', idle: 'sway', activity: ['Vrelay AI 正在照看创作服务', 'Vrelay AI is looking after the creative services'] },
-  settings: { outline: 'stone', eyes: 'focus', look: [1.5, 1.5], idle: 'tinker', activity: ['Vrelay AI 正在专心调整设置', 'Vrelay AI is focused on fine-tuning'] },
-  general: { outline: 'round', eyes: 'soft', idle: 'float', activity: ['Vrelay AI 正在悠闲地待命', 'Vrelay AI is standing by'] },
-  assistant: { outline: 'tall', eyes: 'soft', look: [0, 2], idle: 'nod', gaze: 'read', activity: ['Vrelay AI 正在低头读工作要求', 'Vrelay AI is reading its instructions'] },
-  connections: { outline: 'wide', eyes: 'open', idle: 'stretch', gaze: 'dart', activity: ['Vrelay AI 正在两头张望，准备接线', 'Vrelay AI is looking both ways, ready to connect'] },
-  browser: { outline: 'round', eyes: 'wide', idle: 'float', gaze: 'scan', activity: ['Vrelay AI 正在睁大眼睛找资料', 'Vrelay AI is looking around the web'] },
-  files: { outline: 'stone', eyes: 'soft', look: [0, 2.5], idle: 'nod', activity: ['Vrelay AI 正在低头整理文件', 'Vrelay AI is sorting through your files'] },
-  backups: { outline: 'dome', eyes: 'sleepy', idle: 'settle', activity: ['Vrelay AI 正在安稳地守着备份', 'Vrelay AI is quietly keeping your backups'] },
-  permissions: { outline: 'dome', eyes: 'focus', idle: 'settle', gaze: 'scan', activity: ['Vrelay AI 正在警觉地站岗', 'Vrelay AI is standing guard'] },
-  usage: { outline: 'tall', eyes: 'open', look: [2, -2], idle: 'nod', gaze: 'glance', activity: ['Vrelay AI 正在抬头核对用量', 'Vrelay AI is checking the numbers'] },
-  models: { outline: 'pebble', eyes: 'dot', look: [0, -1], idle: 'think', gaze: 'ponder', activity: ['Vrelay AI 正在琢磨模型配置', 'Vrelay AI is mulling over the models'] },
-  skills: { outline: 'drop', eyes: 'happy', idle: 'bounce', activity: ['Vrelay AI 学会了新技能，很开心', 'Vrelay AI is delighted with a new skill'] },
-  sandbox: { outline: 'stone', eyes: 'focus', look: [0, 2.5], idle: 'type', gaze: 'read', activity: ['Vrelay AI 正在埋头敲代码', 'Vrelay AI is heads-down typing'] },
-  users: { outline: 'wide', eyes: 'happy', idle: 'sway', activity: ['Vrelay AI 正在笑着招呼伙伴', 'Vrelay AI is welcoming the team'] },
-  help: { outline: 'tall', eyes: 'soft', look: [0, 2], idle: 'nod', gaze: 'read', activity: ['Vrelay AI 正在低头翻阅指南', 'Vrelay AI is reading through the guide'] },
+  welcome: { outline: 'round', eyes: 'open', idle: 'float', activity: ['Vectaix AI 正在等你开口', 'Vectaix AI is ready when you are'] },
+  chat: { outline: 'round', eyes: 'soft', look: [0, 1], idle: 'sway', activity: ['Vectaix AI 正在听你说', 'Vectaix AI is listening'] },
+  thinking: { outline: 'pebble', eyes: 'dot', look: [2.5, -3.5], idle: 'think', gaze: 'ponder', activity: ['Vectaix AI 正在转着眼睛思考', 'Vectaix AI is thinking it over'] },
+  login: { outline: 'round', eyes: 'open', look: [2, 0], idle: 'peek', activity: ['Vectaix AI 正在探头等你', 'Vectaix AI is peeking out to welcome you'] },
+  register: { outline: 'drop', eyes: 'happy', idle: 'bounce', activity: ['Vectaix AI 开心地弯起了眼睛', 'Vectaix AI is beaming at a new friend'] },
+  studio: { tone: 'sun', outline: 'round', eyes: 'wink', idle: 'sway', activity: ['Vectaix AI 朝你眨了眨眼，准备开工', 'Vectaix AI winks, ready to create'] },
+  image: { tone: 'sun', outline: 'stone', eyes: 'wide', idle: 'float', gaze: 'scan', activity: ['Vectaix AI 正在左右打量画面', 'Vectaix AI is sizing up the canvas'] },
+  audio: { tone: 'sun', outline: 'wide', eyes: 'happy', idle: 'groove', activity: ['Vectaix AI 正跟着节奏摇摆', 'Vectaix AI is swaying to the beat'] },
+  media: { tone: 'sun', outline: 'stone', eyes: 'wink', idle: 'sway', activity: ['Vectaix AI 正在照看创作服务', 'Vectaix AI is looking after the creative services'] },
+  settings: { outline: 'stone', eyes: 'focus', look: [1.5, 1.5], idle: 'tinker', activity: ['Vectaix AI 正在专心调整设置', 'Vectaix AI is focused on fine-tuning'] },
+  general: { outline: 'round', eyes: 'soft', idle: 'float', activity: ['Vectaix AI 正在悠闲地待命', 'Vectaix AI is standing by'] },
+  assistant: { outline: 'tall', eyes: 'soft', look: [0, 2], idle: 'nod', gaze: 'read', activity: ['Vectaix AI 正在低头读工作要求', 'Vectaix AI is reading its instructions'] },
+  connections: { outline: 'wide', eyes: 'open', idle: 'stretch', gaze: 'dart', activity: ['Vectaix AI 正在两头张望，准备接线', 'Vectaix AI is looking both ways, ready to connect'] },
+  browser: { outline: 'round', eyes: 'wide', idle: 'float', gaze: 'scan', activity: ['Vectaix AI 正在睁大眼睛找资料', 'Vectaix AI is looking around the web'] },
+  files: { outline: 'stone', eyes: 'soft', look: [0, 2.5], idle: 'nod', activity: ['Vectaix AI 正在低头整理文件', 'Vectaix AI is sorting through your files'] },
+  backups: { outline: 'dome', eyes: 'sleepy', idle: 'settle', activity: ['Vectaix AI 正在安稳地守着备份', 'Vectaix AI is quietly keeping your backups'] },
+  permissions: { outline: 'dome', eyes: 'focus', idle: 'settle', gaze: 'scan', activity: ['Vectaix AI 正在警觉地站岗', 'Vectaix AI is standing guard'] },
+  usage: { outline: 'tall', eyes: 'open', look: [2, -2], idle: 'nod', gaze: 'glance', activity: ['Vectaix AI 正在抬头核对用量', 'Vectaix AI is checking the numbers'] },
+  models: { outline: 'pebble', eyes: 'dot', look: [0, -1], idle: 'think', gaze: 'ponder', activity: ['Vectaix AI 正在琢磨模型配置', 'Vectaix AI is mulling over the models'] },
+  skills: { outline: 'drop', eyes: 'happy', idle: 'bounce', activity: ['Vectaix AI 学会了新技能，很开心', 'Vectaix AI is delighted with a new skill'] },
+  sandbox: { outline: 'stone', eyes: 'focus', look: [0, 2.5], idle: 'type', gaze: 'read', activity: ['Vectaix AI 正在埋头敲代码', 'Vectaix AI is heads-down typing'] },
+  users: { outline: 'wide', eyes: 'happy', idle: 'sway', activity: ['Vectaix AI 正在笑着招呼伙伴', 'Vectaix AI is welcoming the team'] },
+  help: { outline: 'tall', eyes: 'soft', look: [0, 2], idle: 'nod', gaze: 'read', activity: ['Vectaix AI 正在低头翻阅指南', 'Vectaix AI is reading through the guide'] },
 };
 
 const morph = { type: 'spring', stiffness: 300, damping: 19, mass: 0.7 };
@@ -81,7 +81,7 @@ function watchPointer(element) {
   };
 }
 
-export default function VrelayMascot({ size = 48, variant = 'welcome', busy = false, className = '' }) {
+export default function VectaixMascot({ size = 48, variant = 'welcome', busy = false, className = '' }) {
   const { t } = useI18n();
   const descriptionId = useId();
   const reduceMotion = useReducedMotion();
@@ -91,7 +91,7 @@ export default function VrelayMascot({ size = 48, variant = 'welcome', busy = fa
   const buttonRef = useRef(null);
   const hopRef = useRef(null);
   const cheerTimer = useRef(null);
-  const label = t('和 Vrelay AI 打个招呼', 'Say hello to Vrelay AI');
+  const label = t('和 Vectaix AI 打个招呼', 'Say hello to Vectaix AI');
   const { activity, tone = 'ink', idle, gaze, outline, eyes, look = [0, 0] } = characters[busy ? 'thinking' : variant];
   const face = mascotFace({ outline, look, eyes: cheering ? 'happy' : awake ? eyes : 'closed' });
   const transition = reduceMotion ? instant : morph;
@@ -115,7 +115,7 @@ export default function VrelayMascot({ size = 48, variant = 'welcome', busy = fa
       ref={buttonRef}
       type="button"
       className={`${styles.mascot} ${className}`.trim()}
-      data-vrelay-variant={variant}
+      data-vectaix-variant={variant}
       data-tone={tone}
       data-idle={idle}
       data-gaze={gaze}
@@ -148,7 +148,7 @@ export default function VrelayMascot({ size = 48, variant = 'welcome', busy = fa
       </span>
       <span id={descriptionId} className="sr-only">{t(...activity)}</span>
       <span className="sr-only" aria-live="polite" aria-atomic="true">
-        {greeting > 0 && <span key={greeting}>{t('Vrelay AI 开心地向你打招呼。', 'Vrelay AI happily says hello back.')}</span>}
+        {greeting > 0 && <span key={greeting}>{t('Vectaix AI 开心地向你打招呼。', 'Vectaix AI happily says hello back.')}</span>}
       </span>
     </button>
   );

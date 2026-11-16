@@ -62,12 +62,12 @@ test('大项目的文档按需上传，调查子助手在自己的下一轮收�
     assert.equal(fileItems(requests[2])[0]?.file_id, 'file-api-1', '子助手应在自己的下一轮拿到文件');
     assert.equal(fileItems(requests[3]).length, 0, '子助手的附件队列不应泄漏到父助手');
   } finally {
-    const state = globalThis.__vrelayWorkbench;
+    const state = globalThis.__vectaixWorkbench;
     clearInterval(state?.timer); for (const entry of state?.running.values() || []) entry.controller.abort();
     for (let n = 0; state?.running.size && n < 100; n++) await delay(20);
     await mongoose.disconnect(); await database.stop();
     assert.ok(path.resolve(directory).startsWith(path.resolve(os.tmpdir()) + path.sep));
     await rm(directory, { recursive: true, force: true });
-    t.mock.restoreAll(); syncBuiltinESMExports(); delete globalThis.__vrelayWorkbench;
+    t.mock.restoreAll(); syncBuiltinESMExports(); delete globalThis.__vectaixWorkbench;
   }
 });

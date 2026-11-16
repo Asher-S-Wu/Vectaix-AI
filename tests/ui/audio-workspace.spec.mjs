@@ -70,7 +70,7 @@ test('管理员声音库支持搜索、音色选择保持、全局参数保存�
     assert.equal(await nav.getByRole('button').count(), 3);
     await page.getByRole('heading', { name: '语音合成', exact: true }).waitFor();
     assert.equal(await page.getByRole('main').locator('h1').count(), 1);
-    assert.match(await page.title(), /Vrelay AI/);
+    assert.match(await page.title(), /Vectaix AI/);
     await page.locator('span').filter({ hasText: /^ElevenLabs Multilingual v2$/ }).first().waitFor();
     await page.getByRole('button', { name: /^测试音色甲/ }).waitFor();
     await page.getByLabel('搜索音色', { exact: true }).fill('乙');
@@ -196,7 +196,7 @@ test('后台 ElevenLabs 配置安全提交密钥和参数，保存后清空密�
     assert.equal(await section.getByLabel('API 地址', { exact: true }).inputValue(), 'https://api.elevenlabs.io');
     await section.getByRole('checkbox', { name: '启用', exact: true }).check();
     await page.getByRole('button', { name: '保存媒体设置', exact: true }).click();
-    await page.getByText('媒体设置已保存，所有用户的 Vrelay AI 将使用这些服务。', { exact: true }).waitFor();
+    await page.getByText('媒体设置已保存，所有用户的 Vectaix AI 将使用这些服务。', { exact: true }).waitFor();
     assert.equal(submitted.audio.apiKey, 'ui-test-elevenlabs-key');
     assert.equal(config.audio.enabled, true);
     assert.equal(config.audio.hasApiKey, true);
@@ -298,9 +298,9 @@ test('后台 MiniMax 配置默认国内版地址，可设为聊天朗读服务',
     await section.getByRole('checkbox', { name: '启用', exact: true }).check();
     await section.getByLabel('默认音色 ID', { exact: true }).fill('male-qn-qingse');
     await section.getByLabel('情绪', { exact: true }).selectOption('calm');
-    await page.getByLabel('聊天朗读与 Vrelay AI 配音使用', { exact: true }).selectOption('minimax');
+    await page.getByLabel('聊天朗读与 Vectaix AI 配音使用', { exact: true }).selectOption('minimax');
     await page.getByRole('button', { name: '保存媒体设置', exact: true }).click();
-    await page.getByText('媒体设置已保存，所有用户的 Vrelay AI 将使用这些服务。', { exact: true }).waitFor();
+    await page.getByText('媒体设置已保存，所有用户的 Vectaix AI 将使用这些服务。', { exact: true }).waitFor();
     assert.equal(submitted.audioProvider, 'minimax');
     assert.deepEqual([submitted.minimaxAudio.apiKey, submitted.minimaxAudio.enabled, submitted.minimaxAudio.voiceId, submitted.minimaxAudio.emotion, submitted.minimaxAudio.provider], ['ui-test-minimax-key', true, 'male-qn-qingse', 'calm', 'minimax']);
     assert.equal(submitted.audio.provider, 'elevenlabs');

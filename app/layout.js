@@ -18,8 +18,8 @@ import UserSettings from '@/models/UserSettings';
 export async function generateMetadata() {
     const locale = await getLocale();
     return {
-    title: translate(locale, 'Vrelay AI · AI 工作助手', 'Vrelay AI · AI workspace'),
-    description: translate(locale, '让 Vrelay AI 帮你查资料、分析文件，再把任务拆开做完。', 'Research, analyze files, and complete tasks with Vrelay AI, an AI assistant that works with tools.'),
+    title: translate(locale, 'Vectaix AI · AI 工作助手', 'Vectaix AI · AI workspace'),
+    description: translate(locale, '让 Vectaix AI 帮你查资料、分析文件，再把任务拆开做完。', 'Research, analyze files, and complete tasks with Vectaix AI, an AI assistant that works with tools.'),
     manifest: '/manifest.webmanifest',
     icons: {
         shortcut: '/icon',

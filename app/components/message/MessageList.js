@@ -22,7 +22,7 @@ import ReplyActions from "./ReplyActions";
 import ThinkingBlock from "./ThinkingBlock";
 import ImageLightbox from "../modals/ImageLightbox";
 import ConfirmModal from "../modals/ConfirmModal";
-import VrelayMascot from "../common/VrelayMascot";
+import VectaixMascot from "../common/VectaixMascot";
 import { useToast } from "../common/ToastProvider";
 import { exportMessageContent } from "@/lib/client/messageExport";
 import {
@@ -246,8 +246,8 @@ export default function MessageList({
             </div>
           </div>
         ) : (
-          <div className="vrelay-welcome">
-            <VrelayMascot variant="welcome" size={84} />
+          <div className="vectaix-welcome">
+            <VectaixMascot variant="welcome" size={84} />
             <h1>{t("你想完成什么？", "What would you like to work on?")}</h1>
           </div>
         )
@@ -293,9 +293,9 @@ export default function MessageList({
             >
               {msg.role === "model" && (msg.taskId || msg.thought || hasVisibleContent || (msg.isStreaming && !msg.isWaitingFirstChunk) || hasParts || msg.isSearching || msg.searchError || hasThinkingTimeline || hasToolRuns) && (
                 <div className="flex items-center gap-2 pl-1">
-                  {assistant?.avatarFileId ? <NextImage src={`/api/files/${assistant.avatarFileId}`} alt={assistant.name === "Vrelay AI" ? t("Vrelay AI", "Vrelay AI") : assistant.name} width={24} height={24} unoptimized className="h-6 w-6 rounded-lg object-cover" /> : <AIAvatar size={24} phase={i} />}
+                  {assistant?.avatarFileId ? <NextImage src={`/api/files/${assistant.avatarFileId}`} alt={assistant.name === "Vectaix AI" ? t("Vectaix AI", "Vectaix AI") : assistant.name} width={24} height={24} unoptimized className="h-6 w-6 rounded-lg object-cover" /> : <AIAvatar size={24} phase={i} />}
                   <span className="text-xs font-medium text-zinc-500">
-                    {assistant?.name === "Vrelay AI" ? t("Vrelay AI", "Vrelay AI") : assistant?.name}
+                    {assistant?.name === "Vectaix AI" ? t("Vectaix AI", "Vectaix AI") : assistant?.name}
                   </span>
                 </div>
               )}

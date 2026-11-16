@@ -91,7 +91,7 @@ test('模板弹窗支持键盘应用模板，保存期间阻止重复创建', { 
   await withPage(async page => {
     let release = () => {};
     let creates = 0;
-    const settings = { nickname: '', avatar: null, avatarFileId: null, chatSystemPrompt: '原指令', systemPrompts: [{ _id: '507f1f77bcf86cd799439012', name: '精简回复', content: '先说结论' }], assistant: { name: 'Vrelay AI', language: 'auto', style: '', instructions: '', avatarFileId: null }, appearance: { themeMode: 'system', fontSize: 'medium', completionSoundVolume: 50 }, permissions: { notifications: false, browser: false, externalTools: false } };
+    const settings = { nickname: '', avatar: null, avatarFileId: null, chatSystemPrompt: '原指令', systemPrompts: [{ _id: '507f1f77bcf86cd799439012', name: '精简回复', content: '先说结论' }], assistant: { name: 'Vectaix AI', language: 'auto', style: '', instructions: '', avatarFileId: null }, appearance: { themeMode: 'system', fontSize: 'medium', completionSoundVolume: 50 }, permissions: { notifications: false, browser: false, externalTools: false } };
     await page.route('**/api/settings', async route => {
       if (route.request().method() === 'POST') { creates++; await new Promise(resolve => { release = resolve; }); }
       await route.fulfill({ json: { settings } });
@@ -195,7 +195,7 @@ test('用户管理弹窗可用键盘关闭，删除末页最后一位用户后�
 test('DeepSeek 密钥可以明确清除并停用对话', { timeout: 45000 }, async () => {
   await withPage(async page => {
     let submitted;
-    let config = { baseUrl: 'https://api.deepseek.com', protocol: 'responses', modelId: 'deepseek-flash', displayName: 'Vrelay AI', maxOutputTokens: 32768, reasoningEffort: 'high', voiceId: 'stella', hasApiKey: true };
+    let config = { baseUrl: 'https://api.deepseek.com', protocol: 'responses', modelId: 'deepseek-flash', displayName: 'Vectaix AI', maxOutputTokens: 32768, reasoningEffort: 'high', voiceId: 'stella', hasApiKey: true };
     await page.route('**/api/admin/models', route => {
       if (route.request().method() === 'PUT') { submitted = route.request().postDataJSON(); config = { ...config, hasApiKey: false }; }
       return route.fulfill({ json: { config } });

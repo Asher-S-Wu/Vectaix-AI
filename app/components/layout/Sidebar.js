@@ -158,7 +158,7 @@ export default function Sidebar({
         className={`agent-sidebar workspace-sidebar fixed md:relative z-50 md:z-40 flex w-64 max-w-[85vw] h-full border-r border-zinc-200 md:border-r-0 flex-col transform-gpu transition-[transform,visibility] duration-300 ease-out will-change-transform ${isOpen ? "translate-x-0" : "-translate-x-full max-md:invisible md:translate-x-0"}`}
       >
         <div className="flex items-center px-4 pb-3 pt-4">
-          <div className="brand-lockup"><BrandMark size={26} /><span>{t("Vrelay AI", "Vrelay AI")}</span></div>
+          <div className="brand-lockup"><BrandMark size={26} /><span>{t("Vectaix AI", "Vectaix AI")}</span></div>
           <button onClick={onClose} type="button" aria-label={t("关闭对话列表", "Close chat list")} className="hover-wash -my-1 ml-auto rounded-lg p-2 text-zinc-500 transition-colors md:hidden">
             <X size={20} />
           </button>

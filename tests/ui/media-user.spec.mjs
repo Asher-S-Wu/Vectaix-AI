@@ -36,11 +36,11 @@ test('普通用户从首页进入 Media，完成图片生成、刷新查看、�
     assert.equal(await page.getByRole('link', { name: '管理后台', exact: true }).count(), 0);
     await page.screenshot({ path: '/tmp/vrelay-media-desktop.png' });
     await page.getByRole('link', { name: /描述画面生成图片/ }).click();
-    await page.getByLabel('图片描述', { exact: true }).fill('一只绿色的Vrelay AI小助手');
+    await page.getByLabel('图片描述', { exact: true }).fill('一只绿色的Vectaix AI小助手');
     assert.equal(await page.getByRole('button', { name: '设为全平台默认参数', exact: true }).count(), 0);
     await page.getByRole('button', { name: '生成图片', exact: true }).last().click();
     await page.getByRole('region', { name: '图片记录', exact: true }).getByRole('button', { name: '删除图片', exact: true }).waitFor();
-    assert.equal(generated.prompt, '一只绿色的Vrelay AI小助手');
+    assert.equal(generated.prompt, '一只绿色的Vectaix AI小助手');
     const liveHistory = page.getByRole('region', { name: '图片记录', exact: true });
     await liveHistory.getByRole('button', { name: '删除图片', exact: true }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: '删除', exact: true }).click();
@@ -90,7 +90,7 @@ test('Media 深链接要求登录，普通用户进入后台会返回前台', { 
     const page = await anonymous.newPage();
     await page.goto(`${base}/media/audio`);
     assert.equal(new URL(page.url()).pathname, '/');
-    await page.getByRole('heading', { name: '登录 Vrelay AI', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '登录 Vectaix AI', exact: true }).waitFor();
     await anonymous.close();
     await session('192.0.2.212', async member => {
       await member.goto(`${base}/settings?section=admin&adminSection=media`);

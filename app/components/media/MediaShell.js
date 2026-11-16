@@ -7,7 +7,7 @@ import WorkspaceSwitch from '@/app/components/layout/WorkspaceSwitch';
 import { getMediaWorkspaces } from '@/lib/media/shared/workspaces';
 import { usePathname } from 'next/navigation';
 import BrandMark from '@/app/components/common/BrandMark';
-import VrelayMascot from '@/app/components/common/VrelayMascot';
+import VectaixMascot from '@/app/components/common/VectaixMascot';
 import HelpLink from '@/app/components/common/HelpLink';
 import MonthlyUsage from '@/app/components/layout/MonthlyUsage';
 import { useI18n } from '@/lib/client/i18n';
@@ -56,7 +56,7 @@ export default function MediaShell({ user, children }) {
   }, []);
   return <MediaAccess.Provider value={{ user, capabilities }}><div className="media-shell app-shell">
     <aside className="media-sidebar agent-sidebar workspace-sidebar">
-      <div className="brand-lockup"><BrandMark size={26} /><span>{t('Vrelay AI', 'Vrelay AI')}</span></div>
+      <div className="brand-lockup"><BrandMark size={26} /><span>{t('Vectaix AI', 'Vectaix AI')}</span></div>
       <WorkspaceSwitch active="media" />
       <nav aria-label={t('媒体创作', 'Media studio')} className="media-primary-nav">
         {[{ href: '/media', label: t('创作首页', 'Overview'), icon: LayoutGrid }, ...getMediaWorkspaces(locale).map(item => ({ ...item, icon: item.kind === 'image' ? ImagePlus : AudioLines }))].map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={pathname === href ? 'page' : undefined}><Icon size={17} />{label}</Link>)}
@@ -74,7 +74,7 @@ export default function MediaShell({ user, children }) {
     </aside>
     <div className="media-main app-panel">
       <header className="media-topbar">
-        <VrelayMascot variant={mascotVariant} size={36} />
+        <VectaixMascot variant={mascotVariant} size={36} />
         <div className="ml-auto flex items-center gap-1"><HelpLink href={`/help?returnTo=${returnTo}`} /><button type="button" onClick={() => setLocale(locale === 'zh' ? 'en' : 'zh')} className="min-h-10 rounded-lg px-2 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-primary" aria-label={t('切换为 English', 'Switch to 中文')}>{locale === 'zh' ? 'English' : '中文'}</button><MonthlyUsage onOpenUsage={() => navigate(`/settings?section=usage&returnTo=${returnTo}`)} /></div>
       </header>
       <main className="media-content"><div className="media-content-inner"><MediaHeader />
