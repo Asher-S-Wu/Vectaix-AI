@@ -28,7 +28,7 @@ export function getTimelineToolLabel(tool, locale) {
 export function normalizeTimeline(timeline) {
   if (!Array.isArray(timeline)) return [];
   const normalized = timeline
-    .filter((step) => step && typeof step === "object" && step.eventType !== "billing")
+    .filter((step) => step && typeof step === "object")
     .map((step) => ({
       id: step.id,
       kind: step.kind,

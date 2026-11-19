@@ -3,7 +3,7 @@
 import { useI18n } from '@/lib/client/i18n';
 import { useRef, useState } from 'react';
 import Link, { animateChange } from '@/app/components/layout/NavigationMotion';
-import { ArrowLeft, Settings2, Sparkles, Plug, Globe, FolderOpen, Archive, ShieldCheck, ChartNoAxesCombined, ChevronRight, Wrench } from 'lucide-react';
+import { ArrowLeft, Settings2, Sparkles, Plug, Globe, FolderOpen, Archive, ShieldCheck, ChevronRight, Wrench } from 'lucide-react';
 import GeneralPanel from './panels/GeneralPanel';
 import AssistantPanel from './panels/AssistantPanel';
 import ConnectionsPanel from './panels/ConnectionsPanel';
@@ -11,11 +11,10 @@ import BrowserPanel from './panels/BrowserPanel';
 import FilesPanel from './panels/FilesPanel';
 import BackupsPanel from './panels/BackupsPanel';
 import PermissionsPanel from './panels/PermissionsPanel';
-import UsagePanel from './panels/UsagePanel';
 import AdminPanel, { getAdminSection } from '../admin/AdminPanel';
 import VectaixMascot from '../common/VectaixMascot';
 
-const panels = { general: GeneralPanel, assistant: AssistantPanel, connections: ConnectionsPanel, browser: BrowserPanel, files: FilesPanel, backups: BackupsPanel, permissions: PermissionsPanel, usage: UsagePanel, admin: AdminPanel };
+const panels = { general: GeneralPanel, assistant: AssistantPanel, connections: ConnectionsPanel, browser: BrowserPanel, files: FilesPanel, backups: BackupsPanel, permissions: PermissionsPanel, admin: AdminPanel };
 const navigationItemClassName = 'relative isolate flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors max-md:py-3';
 const inactiveNavigationItemClassName = 'hover-wash text-zinc-600 hover:text-zinc-900';
 
@@ -29,7 +28,6 @@ export default function SettingsCenter({ user, initialSection, initialAdminSecti
     ['files', t("文件", "Files"), FolderOpen, t("整理个人、对话和项目资料", "Manage personal, chat, and project files")],
     ['backups', t("备份", "Backups"), Archive, t("保存与恢复你的工作资料", "Back up and restore your work")],
     ['permissions', t("权限与安全", "Permissions and security"), ShieldCheck, t("设备权限、连接权限与通行密钥", "Device permissions, connections, and passkeys")],
-    ['usage', t("用量与日志", "Usage and logs"), ChartNoAxesCombined, t("查看花费、执行记录和存储占用", "Review costs, activity, and storage")],
     ...(user.isAdmin ? [['admin', t("管理后台", "Admin"), Wrench, t("模型、技能与平台配置", "Models, skills, and platform settings")]] : []),
   ];
 

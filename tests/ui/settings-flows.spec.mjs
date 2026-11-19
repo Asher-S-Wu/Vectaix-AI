@@ -140,35 +140,11 @@ test('助手设置加载失败可手动重试，恢复后正常显示表单', { 
   }, '192.0.2.223');
 });
 
-test('诊断下载沿用已经查询的筛选条件，任务按钮直接加载该任务记录', { timeout: 45000 }, async () => {
-  await withPage(async page => {
-    const taskId = '507f1f77bcf86cd799439013';
-    const month = '2026-08';
-    const fixture = { range: { month }, summary: { costCny: 1, requests: 1, unpricedRequests: 0 }, currentMonth: { month: '2026-10', costCny: 1, unpricedRequests: 0 }, monthly: [], daily: [], tasks: [{ _id: taskId, status: 'completed', costCny: 1, createdAt: '2026-08-01T00:00:00Z' }] };
-    await page.route('**/api/usage{,?*}', route => route.fulfill({ json: fixture }));
-    await page.route('**/api/usage/logs{,?*}', route => route.fulfill({ json: { events: [{ id: 'event-1', type: 'agent_start', createdAt: '2026-08-01T00:00:00Z' }, { id: 'event-2', type: 'tool_result', tool: 'update_plan', status: 'done', createdAt: '2026-08-01T00:00:01Z' }] } }));
-    await page.route('**/api/usage/storage', route => route.fulfill({ json: { totalBytes: 0, categories: [], backups: { count: 0, bytes: 0 }, cleanupCandidates: [] } }));
-    await page.goto(`${base}/settings?section=usage`);
-    await page.getByText('子助手开始调查', { exact: true }).waitFor();
-    const diagnostics = page.getByRole('link', { name: '下载诊断记录', exact: true });
-    const initialHref = await diagnostics.getAttribute('href');
-    await page.getByLabel('账单月份', { exact: true }).fill(month);
-    assert.equal(await diagnostics.getAttribute('href'), initialHref);
-    await page.getByRole('button', { name: '查询', exact: true }).click();
-    await page.waitForFunction(() => document.querySelector('a[href^="/api/usage/diagnostics?"]').getAttribute('href') === '/api/usage/diagnostics?month=2026-08');
-    await page.getByText('任务花费（最多 200 条）', { exact: true }).click();
-    const queried = page.waitForRequest(request => request.url().includes(`/api/usage/logs?month=${month}&taskId=${taskId}`));
-    await page.getByRole('button').filter({ hasText: taskId }).click();
-    await queried;
-    await page.waitForFunction(id => document.querySelector('a[href^="/api/usage/diagnostics?"]').getAttribute('href').includes(`taskId=${id}`), taskId);
-  }, '192.0.2.224');
-});
-
 test('用户管理弹窗可用键盘关闭，删除末页最后一位用户后返回前一页', { timeout: 45000 }, async () => {
   await withPage(async page => {
     let deleted = false;
     const lastUserId = '507f1f77bcf86cd799439014';
-    const user = (id, email) => ({ id, email, isAdmin: false, createdAt: '2026-08-01T00:00:00Z', conversationCount: 0, lifetimeCostCny: 0 });
+    const user = (id, email) => ({ id, email, isAdmin: false, createdAt: '2026-08-01T00:00:00Z', conversationCount: 0 });
     await page.route('**/api/admin/users?*', route => {
       const current = Number(new URL(route.request().url()).searchParams.get('page'));
       return route.fulfill({ json: { users: current === 2 && !deleted ? [user(lastUserId, 'last@example.test')] : [user('507f1f77bcf86cd799439015', 'first@example.test')], total: deleted ? 20 : 21, page: current, totalPages: deleted ? 1 : 2 } });

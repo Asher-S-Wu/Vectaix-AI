@@ -1,13 +1,5 @@
 import { localizedRoute } from '@/lib/server/localizedRoute';
 import dbConnect from "@/lib/db";
-import { billingResult, creditErrorResponse } from "@/lib/server/credits/api";
-import { CreditError } from "@/lib/server/credits/errors";
-import {
-  releaseMediaCredits,
-  reserveMediaCredits,
-  reviewMediaCredits,
-} from "@/lib/media/server/billing";
-import { assertMediaCreditOperationUnused, requireMediaCreditOperation } from "@/lib/media/server/creditOperation";
 import Conversation from "@/models/Conversation";
 import User from "@/models/User";
 import { getAuthPayload } from "@/lib/auth";
@@ -23,9 +15,6 @@ import {
 } from "@/lib/media/shared/models";
 import {
   createAndStoreImageFiles,
-  finalizeImageBilling,
-  getImageFeature,
-  imageBillingUsage,
   resolveImageServiceConfig,
   validateImagePrompt,
 } from "@/lib/media/server/imageService";
@@ -123,10 +112,6 @@ async function POSTHandler(req) {
   let mediaWriteLease = null;
   let mediaWriteLeaseTransferred = false;
   let mediaWriteLeaseReleased = false;
-  let reservation = null;
-  let billingOperationId = "";
-  let authenticatedUserId = "";
-  let preUpstreamBilling = null;
 
   const releaseMediaWriteLease = async () => {
     if (!mediaWriteLease || mediaWriteLeaseReleased) return;
@@ -178,8 +163,6 @@ async function POSTHandler(req) {
     if (!auth) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
-    authenticatedUserId = auth.userId;
-
     const clientIP = getClientIP(req);
     const rateLimitKey = `chat-media:${auth.userId}:${clientIP}`;
     const { success, resetTime } = rateLimit(rateLimitKey, CHAT_RATE_LIMIT);
@@ -215,30 +198,6 @@ async function POSTHandler(req) {
     let currentUserMessage = null;
     let mediaOptions = null;
     let referenceImages = [];
-    const reserveImageCredits = async (inputImageCount, fingerprintInput) => {
-      await resolveImageServiceConfig(model);
-      const feature = getImageFeature(model, inputImageCount > 0);
-      const creditOperation = requireMediaCreditOperation(req, {
-        userId: auth.userId,
-        feature,
-        fingerprintInput,
-      });
-      billingOperationId = creditOperation.operationId;
-      await assertMediaCreditOperationUnused({ ...creditOperation, userId: auth.userId });
-      const billingSettings = await (await import("@/lib/server/credits/settings")).getBillingSettings();
-      reservation = await reserveMediaCredits({
-        operationId: billingOperationId,
-        userId: auth.userId,
-        feature,
-        provider: getImageModelConfig(model).service,
-        model,
-
-        settings: billingSettings,
-        usage: imageBillingUsage(mediaOptions, inputImageCount),
-        executionClaimId: creditOperation.executionClaimId,
-        requestFingerprint: creditOperation.requestFingerprint,
-      });
-    };
 
     if (isRegenerateMode) {
       await assertMediaWriteLeaseActive(mediaWriteLease);
@@ -252,13 +211,7 @@ async function POSTHandler(req) {
       validateImagePrompt(model, regeneratedPrompt);
       mediaOptions = normalizeImageOptions(model, currentUserMessage?.providerState?.media);
       referenceImages = await loadReferenceImages({ userId: auth.userId, fileIds: regeneratedImageIds, model });
-      await reserveImageCredits(regeneratedImageIds.length, {
-        prompt: regeneratedPrompt,
-        mediaOptions,
-        referenceFileIds: regeneratedImageIds,
-        mode: "regenerate",
-        conversationId: currentConversationId,
-      });
+      await resolveImageServiceConfig(model);
       const reboundFiles = await bindStoredFiles({
         userId: auth.userId,
         fileIds: collectStoredFileIds(sanitized),
@@ -291,13 +244,7 @@ async function POSTHandler(req) {
       const promptText = prompt.trim();
       validateImagePrompt(model, promptText);
       referenceImages = await loadReferenceImages({ userId: auth.userId, fileIds: requestedImageIds, model });
-      await reserveImageCredits(requestedImageIds.length, {
-        prompt: promptText,
-        mediaOptions,
-        referenceFileIds: requestedImageIds,
-        mode: "generate",
-        conversationId: currentConversationId || "",
-      });
+      await resolveImageServiceConfig(model);
 
       if (!currentConversationId) {
         await assertMediaWriteLeaseActive(mediaWriteLease);
@@ -382,10 +329,7 @@ async function POSTHandler(req) {
     const responseStream = new ReadableStream({
       async start(controller) {
         let finalMessagePersisted = false;
-        let billingFinalized = false;
-        let requestDispatched = false;
         let batch = null;
-        let upstreamRequestIds = [];
         const generatedFileIds = [];
 
         const sendEvent = (payload) => {
@@ -418,22 +362,13 @@ async function POSTHandler(req) {
           }, HEARTBEAT_INTERVAL_MS);
 
           sendEvent({ type: "image_gen_start" });
-          sendEvent({
-            type: "credit_reserved",
-            billing: billingResult(reservation.transaction),
-          });
           await assertMediaWriteLeaseActive(mediaWriteLease);
           batch = await createAndStoreImageFiles({
             ...mediaOptions, userId: auth.userId, prompt: effectivePrompt,
             images: referenceImages, ownerType: "conversation", ownerId: currentConversationId,
             signal: req.signal, mediaWriteLease,
-            onRequestDispatched: () => { requestDispatched = true; },
             onFileSaved: saved => { generatedFileIds.push(saved.fileId); },
           });
-          upstreamRequestIds = batch.outcomes.flatMap(item => item.attempts.map(attempt => attempt.requestId)).filter(Boolean);
-          const settled = await finalizeImageBilling({ reservation, options: mediaOptions, inputImageCount: referenceImages.length, outcomes: batch.outcomes });
-          billingFinalized = true;
-          sendEvent({ type: settled.billing.status === "review_required" ? "credit_review_required" : "credit_settled", billing: settled.billing });
           if (!batch.results.some(item => item.success)) throw createHttpError(batch.results.map((item, index) => `第 ${index + 1} 张：${item.message}`).join("；"), batch.results[0].status);
 
           const modelMessage = {
@@ -482,37 +417,6 @@ async function POSTHandler(req) {
           controller.enqueue(encoder.encode("data: [DONE]\n\n"));
           controller.close();
         } catch (error) {
-          if (reservation && !billingFinalized) {
-            try {
-              const result = !requestDispatched || error?.upstreamRejected === true
-                ? await releaseMediaCredits({
-                    reservation,
-                    operationId: billingOperationId,
-                    userId: auth.userId,
-                    usage: { ...reservation.transaction.usage, ...(batch ? { imageOutcomes: batch.outcomes } : {}) },
-                    upstreamRequestIds: [error?.requestId].filter(Boolean),
-                  })
-                : await reviewMediaCredits({
-                    reservation,
-                    operationId: billingOperationId,
-                    userId: auth.userId,
-                    reason: "聊天图片费用记录未完成",
-                    usage: { ...reservation.transaction.usage, ...(batch ? { imageOutcomes: batch.outcomes } : {}) },
-                    upstreamRequestIds: upstreamRequestIds.length
-                      ? upstreamRequestIds
-                      : [error?.requestId].filter(Boolean),
-                  });
-              billingFinalized = true;
-              sendEvent({
-                type: result.billing?.status === "review_required"
-                  ? "credit_review_required"
-                  : "credit_settled",
-                billing: result.billing,
-              });
-            } catch (billingError) {
-              console.error("[Media Chat] finalize image billing:", billingError);
-            }
-          }
           try { await rollbackCurrentTurn(); } catch { }
           if (clientAborted || error?.name === "AbortError") {
             try { controller.close(); } catch { }
@@ -544,32 +448,14 @@ async function POSTHandler(req) {
       },
     });
   } catch (error) {
-    if (reservation && authenticatedUserId) {
-      try {
-        const released = await releaseMediaCredits({
-          reservation,
-          operationId: billingOperationId,
-          userId: authenticatedUserId,
-          usage: { ...reservation.transaction.usage, failedBeforeUpstream: true },
-        });
-        preUpstreamBilling = released.billing;
-      } catch (billingError) {
-        console.error("[Media Chat] release pre-upstream image billing:", billingError);
-      }
-    }
     console.error("[Media Chat] request failed:", {
       name: error?.name || "Error",
       status: error?.status,
+      requestId: error?.requestId,
     });
-    if (error instanceof CreditError) {
-      return creditErrorResponse(error, "聊天图片费用记录失败");
-    }
     const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
     return Response.json(
-      {
-        error: publicImageErrorMessage(error),
-        ...(preUpstreamBilling ? { billing: preUpstreamBilling } : {}),
-      },
+      { error: publicImageErrorMessage(error) },
       { status },
     );
   } finally {

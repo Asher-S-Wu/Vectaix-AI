@@ -288,7 +288,6 @@ export default function UserManagementModal({ open, onClose }) {
                           </div>
                           <div className="text-xs text-zinc-500 mt-0.5">
                             {t("{date} 注册，{count} 个对话", "Joined {date}, {count} chats", { date: u.createdAt ? formatDate(u.createdAt) : "—", count: formatNumber(u.conversationCount) })}
-                            <span className="block mt-1">{t("累计花费 {cost}", "Total spent: {cost}", { cost: formatNumber(u.lifetimeCostCny, { style: "currency", currency: "CNY", minimumFractionDigits: 2, maximumFractionDigits: 6 }) })}</span>
                           </div>
                         </div>
                         <div className="flex w-full flex-wrap items-center justify-end gap-1 sm:ml-3 sm:w-auto">

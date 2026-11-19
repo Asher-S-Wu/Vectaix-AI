@@ -33,7 +33,7 @@ export default function VoiceInput({ disabled, onText, onBusyChange, onError }) 
         const controller = new AbortController(); request.current = controller;
         try {
           const form = new FormData(); form.set('file', new File(chunks, 'recording', { type: recording.mimeType }));
-          const result = await apiRequest('/api/voice/transcribe', { method: 'POST', body: form, headers: { 'x-credit-operation-id': crypto.randomUUID() }, signal: controller.signal });
+          const result = await apiRequest('/api/voice/transcribe', { method: 'POST', body: form, signal: controller.signal });
           if (active.current && !controller.signal.aborted) onText(result.text);
         } catch (error) { if (active.current && error.name !== 'AbortError') onError(error.message); }
         finally { request.current = null; finish(); }

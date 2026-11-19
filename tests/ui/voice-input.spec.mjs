@@ -13,7 +13,6 @@ test('录音识别后追加到草稿，识别期间不能误发消息', { timeou
     page.on('pageerror', error => errors.push(error.message));
     const pending = new Promise(resolve => { release = resolve; });
     await page.route('**/api/voice/transcribe', async route => {
-      assert.match(route.request().headers()['x-credit-operation-id'], /^[\w-]{36}$/);
       const form = await new Request(route.request().url(), { method: 'POST', headers: route.request().headers(), body: route.request().postDataBuffer() }).formData();
       assert.ok(form.get('file').size > 0);
       await pending;

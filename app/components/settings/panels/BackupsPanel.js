@@ -51,7 +51,7 @@ export default function BackupsPanel() {
       <fieldset className="space-y-3">
         <legend className="text-sm font-medium">{t("备份内容", "What to back up")}</legend>
         <div className="flex flex-wrap gap-x-5 gap-y-3">{Object.entries(labels).map(([key, label]) => <label key={key} className="flex cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-primary" checked={selection.includes(key)} onChange={event => setSelection(current => event.target.checked ? [...current, key] : current.filter(value => value !== key))} />{label}</label>)}</div>
-        <p className="max-w-prose text-xs leading-5 text-zinc-500">{t("不包含花费记录、登录状态、服务密钥、网页操作状态、连接密码和权限授权。头像需要同时勾选文件；配音偏好会保存，但不会重建服务商的自定义音色。", "Backups exclude cost records, sign-in sessions, service keys, browser sessions, connection passwords, and permissions. Include files to back up avatars. Voice preferences are saved; custom voices hosted by the provider must be set up separately.")}</p>
+        <p className="max-w-prose text-xs leading-5 text-zinc-500">{t("不包含登录状态、服务密钥、网页操作状态、连接密码和权限授权。头像需要同时勾选文件；配音偏好会保存，但不会重建服务商的自定义音色。", "Backups exclude sign-in sessions, service keys, browser sessions, connection passwords, and permissions. Include files to back up avatars. Voice preferences are saved; custom voices hosted by the provider must be set up separately.")}</p>
       </fieldset>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("备份密码", "Backup password")} hint={t("至少 10 个字符。", "At least 10 characters.")} type="password" autoComplete="new-password" minLength={10} maxLength={200} value={password} onChange={event => setPassword(event.target.value)} />

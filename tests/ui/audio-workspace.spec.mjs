@@ -277,7 +277,7 @@ test('MiniMax 声音库显示系统音色，保存默认参数时切换朗读服
   });
 });
 
-test('后台 MiniMax 配置默认国内版地址，可设为聊天朗读服务', { timeout: 120000 }, async () => {
+test('后台 MiniMax 配置默认国内版地址并保存参数', { timeout: 120000 }, async () => {
   await withPage('192.0.2.245', async page => {
     let config = (await (await page.request.get(`${base}/api/admin/media`)).json()).config;
     let submitted;
@@ -298,10 +298,9 @@ test('后台 MiniMax 配置默认国内版地址，可设为聊天朗读服务',
     await section.getByRole('checkbox', { name: '启用', exact: true }).check();
     await section.getByLabel('默认音色 ID', { exact: true }).fill('male-qn-qingse');
     await section.getByLabel('情绪', { exact: true }).selectOption('calm');
-    await page.getByLabel('聊天朗读与 Vectaix AI 配音使用', { exact: true }).selectOption('minimax');
     await page.getByRole('button', { name: '保存媒体设置', exact: true }).click();
     await page.getByText('媒体设置已保存，所有用户的 Vectaix AI 将使用这些服务。', { exact: true }).waitFor();
-    assert.equal(submitted.audioProvider, 'minimax');
+    assert.equal(Object.hasOwn(submitted, 'audioProvider'), false);
     assert.deepEqual([submitted.minimaxAudio.apiKey, submitted.minimaxAudio.enabled, submitted.minimaxAudio.voiceId, submitted.minimaxAudio.emotion, submitted.minimaxAudio.provider], ['ui-test-minimax-key', true, 'male-qn-qingse', 'calm', 'minimax']);
     assert.equal(submitted.audio.provider, 'elevenlabs');
   });

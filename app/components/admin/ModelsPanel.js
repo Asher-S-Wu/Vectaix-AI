@@ -37,7 +37,7 @@ export default function ModelsPanel() {
       </AdminConfigSection>
       <AdminConfigSection title={t('对话语音', 'Chat voice')} description={t('用于回答朗读和 Agent 配音。独立媒体创作保留现有语音服务。', 'For read-aloud and Agent speech. Media studio keeps its existing speech services.')} summary={config.voiceId === 'tide' ? t('暗潮 · 男声', 'Tide · Male') : t('海星 · 女声', 'Stella · Female')} icon={AudioLines} defaultOpen>
         <AdminField label={t('默认音色', 'Default voice')}><select value={config.voiceId} onChange={event => update('voiceId', event.target.value)}><option value="stella">{t('海星 · 女声', 'Stella · Female')}</option><option value="tide">{t('暗潮 · 男声', 'Tide · Male')}</option></select></AdminField>
-        <p className="text-sm text-zinc-500">{t('语音输入每次最长 2 分钟。费用按 DeepSeek 官方费率记录。', 'Voice input supports up to 2 minutes. Costs follow official DeepSeek rates.')}</p>
+        <p className="text-sm text-zinc-500">{t('语音输入每次最长 2 分钟。', 'Voice input supports up to 2 minutes.')}</p>
       </AdminConfigSection>
     </div><div className="admin-form-actions"><button type="submit" className="admin-button primary" disabled={busy}>{busy ? t('正在保存…', 'Saving…') : t('保存对话设置', 'Save chat settings')}</button></div></fieldset></form>}
   </>;

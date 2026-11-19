@@ -1,7 +1,7 @@
 import { seedMediaSettings } from '../helpers/media-config.mjs';
 import assert from "node:assert/strict";
 import test from "node:test";
-import crypto, { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -14,9 +14,9 @@ globalThis.AsyncLocalStorage = AsyncLocalStorage;
 const systemVoiceId = "Chinese (Mandarin)_News_Anchor";
 const englishVoiceId = "English_Graceful_Lady";
 const ok = (extra = {}) => Response.json({ base_resp: { status_code: 0, status_msg: "success" }, ...extra });
-const speech = (characters = 26, voiceCount) => ok({ data: { audio: Buffer.from("ID3-minimax").toString("hex"), status: 2 }, extra_info: { usage_characters: characters, ...(voiceCount === undefined ? {} : { usage_voice_count: voiceCount }) }, trace_id: "minimax-trace" });
+const speech = () => ok({ data: { audio: Buffer.from("ID3-minimax").toString("hex"), status: 2 }, trace_id: "minimax-trace" });
 const systemList = () => ok({ system_voice: [{ voice_id: systemVoiceId, voice_name: "新闻女声", description: ["专业播音腔"] }, { voice_id: englishVoiceId, voice_name: "Graceful Lady" }] });
-let database, directory, generate, preview, Transaction, Generation, Voice, StoredFile, User, Session, voicesRoute, voiceRoute, deleteUserAndData;
+let database, directory, generate, preview, Generation, Voice, StoredFile, User, Session, voicesRoute, voiceRoute, deleteUserAndData;
 let workAsyncStorage, workUnitAsyncStorage, RequestCookies;
 
 test.before(async () => {
@@ -34,7 +34,6 @@ test.before(async () => {
   ({ default: User } = await import("../../models/User.js"));
   ({ default: Session } = await import("../../models/Session.js"));
   ({ generateMiniMaxSpeech: generate, previewMiniMaxSpeech: preview } = await import("../../lib/media/server/operations/minimaxSpeech.js"));
-  ({ default: Transaction } = await import("../../models/CreditTransaction.js"));
   ({ default: Generation } = await import("../../models/MiniMaxAudioGeneration.js"));
   ({ default: Voice } = await import("../../models/MiniMaxVoice.js"));
   ({ default: StoredFile } = await import("../../models/StoredFile.js"));
@@ -86,7 +85,7 @@ function cloneRequest({ consent = "true", noise = "true", volume = "false", samp
   return new Request("https://app.test/api/media/audio/minimax/voices", { method: "POST", body: form });
 }
 
-test("复刻音色首次合成按国内价格记录字符费和复刻费，保存音频历史并标记为已激活", async t => {
+test("复刻音色首次合成无 extra_info 也保存音频历史并标记为已激活", async t => {
   const member = await login("first-use");
   const voice = await seedVoice(member.userId);
   let syntheses = 0;
@@ -96,27 +95,21 @@ test("复刻音色首次合成按国内价格记录字符费和复刻费，保�
     const payload = JSON.parse(options.body);
     assert.equal(payload.voice_setting.voice_id, voice.voiceId);
     assert.equal(payload.voice_setting.emotion, "happy");
-    return speech(26, 1);
+    return speech();
   });
-  const input = { userId: member.userId, body: { text: "今天很开心(laughs)。", voiceId: voice.voiceId, emotion: "happy", speed: 1.2 }, clientOperationId: crypto.randomUUID() };
-  const result = await generate(input);
+  const result = await generate({ userId: member.userId, body: { text: "今天很开心(laughs)。", voiceId: voice.voiceId, emotion: "happy", speed: 1.2 } });
   assert.equal(result.status, 201);
+  assert.equal(result.data.success, true);
   assert.equal(result.data.generation.model, "speech-2.8-hd");
   assert.equal(result.data.generation.voiceName, "我的声音");
   assert.equal(result.data.generation.emotion, "happy");
   assert.match(result.data.generation.audioUrl, /^\/api\/files\//);
-  const record = await Transaction.findOne({ operationId: result.data.billing.operationId }).lean();
-  assert.equal(record.status, "settled");
-  assert.equal(record.feature, "minimax_tts_generate");
-  assert.equal(record.provider, "minimax");
-  assert.equal(record.actualCostCny, 26 * 3.5 / 10000 + 9.9);
-  assert.equal(record.actualCostUsd, (26 * 3.5 / 10000 + 9.9) / 6.72);
-  assert.equal(record.usage.characters, 26);
-  assert.equal(record.usage.voiceCount, 1);
+  assert.equal(result.data.generation.characters, undefined);
+  assert.equal(result.data.generation.bytes, undefined);
+  assert.equal(result.data.generation.requestId, undefined);
   assert.ok((await Voice.findById(voice._id).lean()).activatedAt instanceof Date);
   assert.equal(await Generation.countDocuments({ userId: member.userId }), 1);
   assert.equal(await StoredFile.countDocuments({ userId: member.userId, ownerType: "audio-generation" }), 1);
-  assert.equal((await generate(input)).status, 409);
   assert.equal(syntheses, 1);
 });
 
@@ -126,24 +119,21 @@ test("系统音色从官方声音库核对名称，试听按音色语言选择�
   t.mock.method(globalThis, "fetch", async (url, options) => {
     if (url.endsWith("/v1/get_voice")) return systemList();
     texts.push(JSON.parse(options.body).text);
-    return speech(8);
+    return speech();
   });
-  const result = await generate({ userId: member.userId, body: { text: "大家好", voiceId: systemVoiceId }, clientOperationId: crypto.randomUUID() });
+  const result = await generate({ userId: member.userId, body: { text: "大家好", voiceId: systemVoiceId } });
   assert.equal(result.status, 201);
   assert.equal(result.data.generation.voiceName, "新闻女声");
-  assert.equal(result.data.billing.actualCostCny, 8 * 3.5 / 10000);
   for (const voiceId of [systemVoiceId, englishVoiceId]) {
-    const previewed = await preview({ userId: member.userId, body: { voiceId }, clientOperationId: crypto.randomUUID() });
+    const previewed = await preview({ userId: member.userId, body: { voiceId } });
     assert.equal(previewed.status, 200);
     assert.equal(previewed.audioBuffer.toString(), "ID3-minimax");
-    const record = await Transaction.findOne({ operationId: previewed.billing.operationId }).lean();
-    assert.equal(record.feature, "minimax_tts_preview");
   }
   assert.deepEqual(texts, ["大家好", "你好，这是我的声音。", "Hello, this is my voice."]);
   assert.equal(await Generation.countDocuments({ userId: member.userId }), 1);
 });
 
-test("他人私有音色、未登记音色和已失效音色在调用合成与计费前被拒绝", async t => {
+test("他人私有音色、未登记音色和已失效音色在调用合成前被拒绝", async t => {
   const member = await login("private-check");
   const other = await login("private-owner");
   const otherVoice = await seedVoice(other.userId);
@@ -153,15 +143,14 @@ test("他人私有音色、未登记音色和已失效音色在调用合成与�
     assert.equal(url, "https://api.minimax.cn/v1/get_voice");
     return systemList();
   });
-  const before = await Transaction.countDocuments();
+  const before = await Generation.countDocuments();
   for (const [voiceId, status] of [[otherVoice.voiceId, 404], ["Vrelay-not-registered", 404], [expired.voiceId, 409]]) {
     for (const execute of [generate, preview]) {
-      const result = await execute({ userId: member.userId, body: { text: "你好", voiceId }, clientOperationId: crypto.randomUUID() });
+      const result = await execute({ userId: member.userId, body: { text: "你好", voiceId } });
       assert.equal(result.status, status, voiceId);
-      assert.equal(result.data.billing, undefined);
     }
   }
-  assert.equal(await Transaction.countDocuments(), before);
+  assert.equal(await Generation.countDocuments(), before);
   assert.equal(fetch.mock.callCount(), 2);
 });
 
@@ -170,13 +159,13 @@ test("官方列表中带尾部空格的系统音色使用有效编号展示、�
   t.mock.method(globalThis, "fetch", async (url, options) => {
     if (url.endsWith("/v1/get_voice")) return ok({ system_voice: [{ voice_id: "Santa_Claus ", voice_name: "Santa Claus" }] });
     assert.equal(JSON.parse(options.body).voice_setting.voice_id, "Santa_Claus");
-    return speech(18);
+    return speech();
   });
   const listed = await (await call(member.token, voicesRoute.GET, new Request("https://app.test/api/media/audio/minimax/voices"))).json();
   const builtin = listed.voices.find(voice => voice.builtin);
   assert.equal(builtin.voiceId, "Santa_Claus");
   for (const voiceId of [builtin.voiceId, "Santa_Claus "]) {
-    const result = await preview({ userId: member.userId, body: { voiceId }, clientOperationId: crypto.randomUUID() });
+    const result = await preview({ userId: member.userId, body: { voiceId } });
     assert.equal(result.status, 200);
     assert.equal(result.audioBuffer.toString(), "ID3-minimax");
   }
@@ -189,28 +178,26 @@ test("管理员共享的默认音色可供其他用户使用", async t => {
   const MediaSettings = (await import("../../models/MediaSettings.js")).default;
   await MediaSettings.updateOne({ _id: "media" }, { $set: { "minimaxAudio.voiceId": voice.voiceId } });
   t.after(() => seedMediaSettings());
-  t.mock.method(globalThis, "fetch", async url => url.endsWith("/v1/get_voice") ? systemList() : speech(4));
-  const result = await generate({ userId: member.userId, body: { text: "你好", voiceId: voice.voiceId }, clientOperationId: crypto.randomUUID() });
+  t.mock.method(globalThis, "fetch", async url => url.endsWith("/v1/get_voice") ? systemList() : speech());
+  const result = await generate({ userId: member.userId, body: { text: "你好", voiceId: voice.voiceId } });
   assert.equal(result.status, 201);
   assert.equal(result.data.generation.voiceName, "我的声音");
   const listed = await (await call(member.token, voicesRoute.GET, new Request("https://app.test/api/media/audio/minimax/voices"))).json();
   assert.equal(listed.voices.find(item => item.voiceId === voice.voiceId).shared, true);
 });
 
-test("上游明确拒绝释放费用记录，未知错误标记待核实，均不保存历史", async t => {
+test("上游明确拒绝和未知错误均返回失败且不保存历史", async t => {
   const member = await login("upstream-errors");
   const voice = await seedVoice(member.userId, { activatedAt: new Date() });
   t.mock.method(console, "error", () => {});
   const upstream = t.mock.method(globalThis, "fetch", async () => Response.json({ base_resp: { status_code: 1026, status_msg: "sensitive" }, trace_id: "minimax-reject" }));
   const body = { text: "你好", voiceId: voice.voiceId };
-  const rejected = await generate({ userId: member.userId, body, clientOperationId: crypto.randomUUID() });
+  const rejected = await generate({ userId: member.userId, body });
   assert.equal(rejected.status, 400);
   assert.match(rejected.data.message, /安全审核/);
-  assert.equal(rejected.data.billing.status, "released");
-  assert.deepEqual((await Transaction.findOne({ operationId: rejected.data.billing.operationId }).lean()).upstreamRequestIds, ["minimax-reject"]);
   upstream.mock.mockImplementation(async () => Response.json({ base_resp: { status_code: 1000 } }));
-  const uncertain = await generate({ userId: member.userId, body, clientOperationId: crypto.randomUUID() });
-  assert.equal(uncertain.data.billing.status, "review_required");
+  const uncertain = await generate({ userId: member.userId, body });
+  assert.equal(uncertain.data.success, false);
   assert.equal(await Generation.countDocuments({ userId: member.userId }), 0);
 });
 
@@ -230,19 +217,16 @@ test("声音库合并本人复刻音色与系统音色，未登录请求在调�
   assert.deepEqual([builtin.builtin, builtin.displayName, builtin.description, builtin.languages], [true, "新闻女声", "专业播音腔", ["zh"]]);
 });
 
-test("试听建立连接超时时释放预留费用，返回连接超时提示", async t => {
+test("试听建立连接超时时返回连接超时提示", async t => {
   const member = await login("connect-timeout");
   const voice = await seedVoice(member.userId, { activatedAt: new Date() });
   t.mock.method(console, "error", () => {});
   t.mock.method(globalThis, "fetch", async () => {
     throw new TypeError("fetch failed", { cause: Object.assign(new Error("Connect Timeout Error"), { code: "UND_ERR_CONNECT_TIMEOUT" }) });
   });
-  const result = await preview({ userId: member.userId, body: { voiceId: voice.voiceId }, clientOperationId: crypto.randomUUID() });
+  const result = await preview({ userId: member.userId, body: { voiceId: voice.voiceId } });
   assert.equal(result.status, 504);
   assert.match(result.data.message, /连接.*超时/);
-  assert.equal(result.data.billing.status, "released");
-  const transaction = await Transaction.findOne({ operationId: result.data.billing.operationId }).lean();
-  assert.equal(transaction.status, "released");
   assert.equal((await Voice.findById(voice._id).lean()).activatedAt.getTime(), voice.activatedAt.getTime());
 });
 

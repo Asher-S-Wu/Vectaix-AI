@@ -3,7 +3,6 @@ import dbConnect from '@/lib/db';
 import { getUserAccessFlags, requireAdmin } from '@/lib/admin';
 import User from '@/models/User';
 import Conversation from '@/models/Conversation';
-import CreditTransaction from '@/models/CreditTransaction';
 import { forbiddenResponse } from '@/lib/server/api/routeHelpers';
 
 export const dynamic = 'force-dynamic';
@@ -44,22 +43,14 @@ async function GETHandler(req) {
   ]);
 
   const userIds = users.map(u => u._id);
-  const [convCounts, spendTotals] = await Promise.all([
-    Conversation.aggregate([
-      { $match: { userId: { $in: userIds } } },
-      { $group: { _id: '$userId', count: { $sum: 1 } } },
-    ]),
-    CreditTransaction.aggregate([
-      { $match: { userId: { $in: userIds }, type: 'model_usage', status: 'settled' } },
-      { $group: { _id: '$userId', costCny: { $sum: '$actualCostCny' } } },
-    ]),
+  const convCounts = await Conversation.aggregate([
+    { $match: { userId: { $in: userIds } } },
+    { $group: { _id: '$userId', count: { $sum: 1 } } },
   ]);
   const countMap = {};
   for (const c of convCounts) {
     countMap[c._id.toString()] = c.count;
   }
-  const spendMap = {};
-  for (const row of spendTotals) spendMap[row._id.toString()] = row.costCny;
 
   const result = users.map(u => ({
     ...getUserAccessFlags(u),
@@ -67,7 +58,6 @@ async function GETHandler(req) {
     email: u.email,
     createdAt: u.createdAt,
     conversationCount: countMap[u._id.toString()] || 0,
-    lifetimeCostCny: spendMap[u._id.toString()] || 0,
   }));
 
   return Response.json({

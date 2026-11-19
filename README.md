@@ -23,7 +23,7 @@ Sign in with a registered account listed in `ADMIN_EMAILS`, then open Settings a
 
 Configure one official DeepSeek API key for chat, reasoning, vision, web search, document understanding, and speech. The Agent uses deepseek-flash through Responses.
 
-Choose the display name, reasoning effort, output limit, and Stella or Tide voice. Costs follow official DeepSeek rates. Media studio keeps its separate image, ElevenLabs, and MiniMax services.
+Choose the display name, reasoning effort, output limit, and Stella or Tide voice. Media studio keeps its separate image, ElevenLabs, and MiniMax services.
 
 ### Global skills
 
@@ -35,7 +35,7 @@ MongoDB stores skill contents and attachments. Skills CLI works under `STORAGE_R
 
 Open Images and audio in Admin (`/settings?section=admin&adminSection=media`) to configure service URLs, API keys, and shared settings. Use the Image generation and Text to speech tabs to manage image settings and voices.
 
-Once the services are set up, users can ask Vectaix AI to generate images or speech. The app keeps each user's generated files and usage costs separate.
+Once the services are set up, users can ask Vectaix AI to generate images or speech. The app keeps each user's generated files separate.
 
 The server encrypts model and media API keys with `APP_SECRETS_KEY`. Admin shows whether each key has been saved.
 

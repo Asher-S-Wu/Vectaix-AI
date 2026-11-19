@@ -1,12 +1,11 @@
 "use client";
 
 import { Menu, SquarePen, FolderOpen } from "lucide-react";
-import MonthlyUsage from "./MonthlyUsage";
 import { useI18n } from "@/lib/client/i18n";
 import VectaixMascot from "../common/VectaixMascot";
 import HelpLink from "../common/HelpLink";
 
-export default function ChatHeader({ title, showMascot, busy, onToggleSidebar, onStartNewChat, sidebarOpen, onOpenResources, projectName, userId, tasks, onOpenUsage }) {
+export default function ChatHeader({ title, showMascot, busy, onToggleSidebar, onStartNewChat, sidebarOpen, onOpenResources, projectName, userId }) {
   const { t, locale, setLocale } = useI18n();
   return (
     <header className={`z-40 flex min-h-14 items-center gap-1 border-b px-2 py-1.5 transition-colors max-[420px]:flex-wrap sm:px-4 ${showMascot ? "border-zinc-100" : "border-transparent"}`}>
@@ -39,7 +38,6 @@ export default function ChatHeader({ title, showMascot, busy, onToggleSidebar, o
         >
           <SquarePen size={19} />
         </button>
-        {userId && <MonthlyUsage key={userId} tasks={tasks} onOpenUsage={onOpenUsage} />}
       </div>
     </header>
   );

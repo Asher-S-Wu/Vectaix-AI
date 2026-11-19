@@ -91,7 +91,7 @@ test('本站菜单支持键盘、表单保存、数字选项和原生弹窗内�
     const projectResponse = await context.request.post(`${base}/api/projects`, { data: { name } });
     assert.equal(projectResponse.status(), 201);
     await page.goto(`${base}/settings?section=files`);
-    await page.locator('input[type="file"]').setInputFiles({ name: `${name}.txt`, mimeType: 'text/plain', buffer: Buffer.from('test file') });
+    await page.getByLabel('上传文件', { exact: true }).setInputFiles({ name: `${name}.txt`, mimeType: 'text/plain', buffer: Buffer.from('test file') });
     await page.getByRole('checkbox', { name: `选择 ${name}.txt`, exact: true }).check();
     await page.getByRole('button', { name: '复制到项目', exact: true }).click();
     const dialog = page.locator('dialog[open]');

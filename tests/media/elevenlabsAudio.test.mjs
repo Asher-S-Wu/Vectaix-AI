@@ -29,24 +29,21 @@ test('校验音色、长度、格式、采样率和语速边界', () => {
   }
   assert.equal(parseElevenLabsSpeechInput({ ...input, format: 'wav', sampleRate: 24000 }).sampleRate, 24000);
 });
-test('使用 xi-api-key 调用官方接口，保留请求编号和上游计费字符数', async t => {
+test('使用 xi-api-key 调用官方接口，无计量响应头也返回音频', async t => {
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`);
     assert.equal(options.headers['xi-api-key'], 'test-elevenlabs-key');
     assert.equal(options.redirect, 'error');
     assert.equal(JSON.parse(options.body).model_id, 'eleven_multilingual_v2');
-    return new Response(Buffer.from('ID3-test'), { headers: { 'content-type': 'audio/mpeg', 'request-id': 'eleven-test', 'character-cost': '6' } });
+    return new Response(Buffer.from('ID3-test'), { headers: { 'content-type': 'audio/mpeg', 'request-id': 'eleven-test' } });
   });
   const result = await synthesizeElevenLabsSpeech(input);
-  assert.equal(result.characters, 6);
-  assert.equal(result.bytes, Buffer.byteLength(input.text, 'utf8'));
-  assert.equal(result.requestId, 'eleven-test');
-  assert.equal(result.audioBuffer.toString(), 'ID3-test');
+  assert.deepEqual(result, { audioBuffer: Buffer.from('ID3-test'), mimeType: 'audio/mpeg' });
 });
 test('PCM 转为标准 WAV，文件头与所选采样率和音频长度匹配', async t => {
   t.mock.method(globalThis, 'fetch', async url => {
     assert.ok(String(url).endsWith('output_format=pcm_24000'));
-    return new Response(Buffer.from([0, 1, 2, 3]), { headers: { 'content-type': 'application/octet-stream', 'character-cost': '2' } });
+    return new Response(Buffer.from([0, 1, 2, 3]), { headers: { 'content-type': 'application/octet-stream' } });
   });
   const { audioBuffer, mimeType } = await synthesizeElevenLabsSpeech({ ...input, format: 'wav', sampleRate: 24000 });
   assert.equal(mimeType, 'audio/wav');
@@ -79,14 +76,12 @@ test('官方声音库读取完整分页，限定系统音色', async t => {
   assert.equal((await listElevenLabsDefaultVoices()).length, 2);
   assert.equal(calls, 2);
 });
-test('明确拒绝保留请求编号，不重试；缺失用量和非音频响应进入报错', async t => {
+test('明确拒绝保留请求编号，非音频响应进入报错', async t => {
   const upstream = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 429, headers: { 'request-id': 'eleven-limit' } }));
   await assert.rejects(synthesizeElevenLabsSpeech(input), { status: 429, requestId: 'eleven-limit', upstreamRejected: true });
   assert.equal(upstream.mock.callCount(), 1);
   upstream.mock.mockImplementation(async () => Response.json({ secret: 'private' }));
   await assert.rejects(synthesizeElevenLabsSpeech(input), /并非音频/);
-  upstream.mock.mockImplementation(async () => new Response('ID3', { headers: { 'content-type': 'audio/mpeg' } }));
-  await assert.rejects(synthesizeElevenLabsSpeech(input), /计费用量/);
 });
 test('取消和缺失密钥均在网络请求前终止', async t => {
   const upstream = t.mock.method(globalThis, 'fetch', () => { throw new Error('unexpected fetch'); });

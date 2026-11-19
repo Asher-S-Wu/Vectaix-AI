@@ -120,12 +120,25 @@ test('editing and rerunning a message protects discarded task artifacts linked b
 test('user deletion treats waiting approval as an active task and preserves the account', async () => {
   const { default: User } = await import('../../models/User.js');
   const { deleteUserAndData } = await import('../../lib/server/users/deleteUser.js');
+  const { UserOperationLeaseError } = await import('../../lib/media/server/userOperationLeases.js');
   const user = await User.create({ email: 'waiting-approval@example.com', password: 'test-only' });
   await WorkbenchTask.create({ userId: user._id, conversationId: id(), requestId: id(), fingerprint: 'waiting', userMessageId: 'question', modelMessageId: 'answer', model: 'test', status: 'waiting_approval' });
-  await assert.rejects(() => deleteUserAndData(String(user._id)), error => error.code === 'USER_ACTIVE_WORKBENCH_TASKS' && error.statusCode === 409);
+  await assert.rejects(() => deleteUserAndData(String(user._id)), error => error instanceof UserOperationLeaseError && error.code === 'USER_ACTIVE_WORKBENCH_TASKS' && error.statusCode === 409);
   const preserved = await User.findById(user._id);
   assert.ok(preserved);
   assert.equal(preserved.deletionInProgress, false);
+});
+
+test('user deletion reports an active backup through UserOperationLeaseError', async () => {
+  const { default: User } = await import('../../models/User.js');
+  const { default: BackupJob } = await import('../../models/BackupJob.js');
+  const { deleteUserAndData } = await import('../../lib/server/users/deleteUser.js');
+  const { UserOperationLeaseError } = await import('../../lib/media/server/userOperationLeases.js');
+  const user = await User.create({ email: 'active-backup@example.com', password: 'test-only' });
+  await BackupJob.create({ userId: user._id, status: 'running' });
+  await assert.rejects(() => deleteUserAndData(String(user._id)), error => error instanceof UserOperationLeaseError && error.code === 'USER_ACTIVE_BACKUP' && error.statusCode === 409);
+  assert.equal((await User.findById(user._id)).deletionInProgress, false);
+  await BackupJob.deleteMany({ userId: user._id, status: 'running' });
 });
 
 test('a saved model draft without a key rejects new work before creating a conversation or task', async () => {

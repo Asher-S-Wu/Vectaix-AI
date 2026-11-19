@@ -13,7 +13,7 @@ async function POSTHandler(request) {
     if (!rateLimit(`voice-input:${userId}`, { limit: 10, windowMs: 60000 }).success) return Response.json({ error: '语音输入请求过于频繁' }, { status: 429 });
     const form = await readMultipart(request, 8 * 1024 * 1024 + 65536);
     const file = await normalizeRecording(form.get('file'), request.signal);
-    const data = await recognizeDeepSeekSpeech({ userId, file, clientOperationId: request.headers.get('x-credit-operation-id'), signal: request.signal });
+    const data = await recognizeDeepSeekSpeech({ file, signal: request.signal });
     return Response.json(data, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) { return Response.json({ error: error.publicMessage || error.statusCode || error.status ? error.message : '语音识别失败，请稍后再试' }, { status: error.status || error.statusCode || 500 }); }
 }

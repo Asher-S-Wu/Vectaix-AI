@@ -9,7 +9,6 @@ import { forbiddenResponse, parseJsonRequest } from '@/lib/server/api/routeHelpe
 import { deleteAllAuthSessionsForUser } from '@/lib/auth';
 import { deleteUserAndData } from '@/lib/server/users/deleteUser';
 import { UserOperationLeaseError } from '@/lib/media/server/userOperationLeases';
-import { CreditError } from '@/lib/server/credits/errors';
 
 export const dynamic = 'force-dynamic';
 
@@ -76,12 +75,11 @@ async function DELETEHandler(req, context) {
         return Response.json({ success: true });
     } catch (error) {
         console.error('[AdminUserDelete] 删除用户失败', { errorType: error?.name, code: error?.code });
-        const knownError = error instanceof UserOperationLeaseError || error instanceof CreditError;
+        const knownError = error instanceof UserOperationLeaseError;
         return Response.json(
             {
                 error: knownError ? error.message : '删除用户失败，账号已保持删除中状态，请稍后重试',
-                ...(error instanceof UserOperationLeaseError ? { code: error.code, reconciliation: error.reconciliation } : {}),
-                ...(error instanceof CreditError ? { code: error.code } : {}),
+                ...(knownError ? { code: error.code, reconciliation: error.reconciliation } : {}),
             },
             { status: knownError ? error.statusCode : 500 },
         );

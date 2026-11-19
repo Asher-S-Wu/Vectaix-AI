@@ -55,13 +55,13 @@ test('英文覆盖所有设置与管理页面，保留中文用户内容，桌�
     const library = await (await context.request.get(`${base}/api/library`)).json();
     const userNames = [...new Set([...library.files, ...library.folders].map(item => item.name))];
     try {
-    const routes = ['/', '/settings?section=admin', '/settings?section=admin&adminSection=skills', '/settings?section=admin&adminSection=media', '/settings?section=admin&adminSection=image', '/settings?section=admin&adminSection=audio', '/settings?section=admin&adminSection=users', ...['general', 'assistant', 'connections', 'browser', 'files', 'backups', 'permissions', 'usage'].map(section => `/settings?section=${section}`)];
+    const routes = ['/', '/settings?section=admin', '/settings?section=admin&adminSection=skills', '/settings?section=admin&adminSection=media', '/settings?section=admin&adminSection=image', '/settings?section=admin&adminSection=audio', '/settings?section=admin&adminSection=users', ...['general', 'assistant', 'connections', 'browser', 'files', 'backups', 'permissions'].map(section => `/settings?section=${section}`)];
     for (const route of routes) {
       await page.goto(base + route);
       await page.getByRole('main').first().waitFor();
       await page.waitForLoadState('networkidle');
       const han = await page.locator('body').innerText();
-      const displaysFileNames = ['/settings?section=files', '/settings?section=usage'].includes(route);
+      const displaysFileNames = route === '/settings?section=files';
       const interfaceText = displaysFileNames ? userNames.reduce((text, name) => text.replaceAll(name, ''), han) : han;
       assert.equal(/[\p{Script=Han}]/u.test(interfaceText.replaceAll('中文', '').replaceAll('Vectaix AI', '')), false, `${route}: ${han}`);
       if (route === '/settings?section=files') assert.ok(await page.getByText(filename, { exact: true }).count() > 0, '界面语言切换后保留用户的中文文件名');

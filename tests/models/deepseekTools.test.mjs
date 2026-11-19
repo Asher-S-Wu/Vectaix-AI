@@ -21,7 +21,7 @@ test('Agent直接调用DeepSeek搜索和抓取接口，保留真实来源并拒�
   assert.equal(page.content, '# 网页原文');
   await assert.rejects(deepseekApi.fetchDeepSeekPage('http://127.0.0.1/private', { connection }), /公开|内部/);
 });
-test('搜索和抓取返回明确失败时不计费，网络结果未知与其他DeepSeek工具保持各自处理规则', async () => {
+test('搜索和抓取返回明确失败时保留各自错误处理规则', async () => {
   for (const status of [500, 504]) {
     const fetchImpl = async () => Response.json({ error: { message: 'upstream error' } }, { status });
     await assert.rejects(deepseekApi.searchDeepSeekWeb('测试', { connection, fetchImpl }), error => error.upstreamRejected === true);
@@ -77,17 +77,16 @@ test('DeepSeek朗读按汉字双字符计算并发送明确音色和格式', asy
     audio.write('data', 36); audio.writeUInt32LE(2, 40);
     return new Response(audio, { headers: { 'content-type': 'audio/wav' } });
   } });
-  assert.equal(result.characters, 4);
   assert.equal(result.audioBuffer.length, 46);
   await assert.rejects(synthesizeDeepSeekSpeech({ text: '中'.repeat(5001), voiceId: 'stella' }, { connection }), /10000/);
 });
-test('识别返回上游真实时长，HTTP200错误对象不能当成成功', async () => {
+test('识别只要求文字结果，HTTP200错误对象不能当成成功', async () => {
   const file = new File(['audio'], 'voice.wav');
   const result = await transcribeDeepSeekSpeech(file, { connection, fetchImpl: async (url, init) => {
     assert.equal(String(url), 'https://api.deepseek.com/v1/tools/asr');
     assert.equal(init.body.get('file').name, 'voice.wav');
-    return Response.json({ request_id: 'asr-1', text: '你好', duration_ms: 3200 });
+    return Response.json({ text: '你好' });
   } });
-  assert.equal(result.duration_ms, 3200);
+  assert.deepEqual(result, { text: '你好' });
   await assert.rejects(transcribeDeepSeekSpeech(file, { connection, fetchImpl: async () => Response.json({ error: { message: 'server-key' } }) }), error => !error.message.includes('server-key'));
 });

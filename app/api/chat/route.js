@@ -1,6 +1,4 @@
 import { localizedRoute } from '@/lib/server/localizedRoute';
-import { calculateAccumulatedCosts } from "@/lib/server/credits/chatCosts";
-import crypto from "node:crypto";
 
 import dbConnect from "@/lib/db";
 import Conversation from "@/models/Conversation";
@@ -52,49 +50,13 @@ import {
   HEARTBEAT_INTERVAL_MS,
 } from "@/lib/server/chat/routeConstants";
 import { parseJsonRequest } from "@/lib/server/api/routeHelpers";
-import {
-  createPricingSnapshot,
-} from "@/lib/server/credits/pricing";
-import { getBillingSettings } from "@/lib/server/credits/settings";
-import {
-  getCreditOperation,
-  markReviewRequired,
-  releaseCredits,
-  reserveCredits,
-  settleCredits,
-} from "@/lib/server/credits/service";
-import { billingResult, creditErrorResponse } from "@/lib/server/credits/api";
-import { CreditError } from "@/lib/server/credits/errors";
-import { estimateChatInputTokens } from "@/lib/server/credits/chatEstimation";
+import { estimateChatInputTokens } from "@/lib/server/chat/tokenEstimation";
 import { probeVideoDuration } from "@/lib/media/server/videoMetadata";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MIN_CHAT_OUTPUT_TOKENS = 256;
-
-function canonicalize(value) {
-  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) throw new Error("请求包含无效数字");
-    return value;
-  }
-  if (Array.isArray(value)) return value.map(canonicalize);
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonicalize(value[key])]));
-  }
-  throw new Error("请求包含无法生成指纹的内容");
-}
-
-function createRequestFingerprint(value) {
-  return crypto.createHash("sha256").update(JSON.stringify(canonicalize(value))).digest("hex");
-}
-
-
-function collectUpstreamRequestIds(usageRecords) {
-  return Array.from(new Set(usageRecords.flatMap((record) => [record?.requestId, record?.responseId])
-    .filter((value) => typeof value === "string" && value)));
-}
 
 function modelSupportsStoredFile(modelConfig, file) {
   const attachmentSupport = { supportsImages: modelConfig.nativeInputs.includes("image"), supportsAudio: modelConfig.nativeInputs.includes("audio"), supportsVideo: modelConfig.nativeInputs.includes("video") };
@@ -189,7 +151,6 @@ async function POSTHandler(req) {
       settings,
       userMessageId,
       modelMessageId,
-      billingOperationId,
     } = body;
 
     if (typeof prompt !== "string") {
@@ -198,13 +159,6 @@ async function POSTHandler(req) {
     if (!Array.isArray(history)) {
       return Response.json({ error: "history must be an array" }, { status: 400 });
     }
-    if (
-      typeof billingOperationId !== "string"
-      || !/^[A-Za-z0-9_-]{8,100}$/.test(billingOperationId)
-    ) {
-      return Response.json({ error: "请求操作号无效，请刷新页面后重试" }, { status: 400 });
-    }
-
     const auth = await getAuthPayload(req);
     if (!auth) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -342,69 +296,9 @@ async function POSTHandler(req) {
       return Response.json({ error: "请至少输入内容或上传附件" }, { status: 400 });
     }
 
-    const operationId = `chat:${user.userId}:${billingOperationId}`;
-    const provider = modelConfig.provider || "";
-    const requestFingerprint = createRequestFingerprint({ userId: user.userId, body });
-    const claimId = crypto.randomUUID();
-    let billingSettings;
-    let pricingSnapshot;
-    let reservationTransaction;
-    let operationClaimed = false;
-    let systemPrompt;
-    try {
-      const existingOperation = await getCreditOperation({
-        operationId,
-        userId: user.userId,
-        requestFingerprint,
-      });
-      if (existingOperation) {
-        const operationFinished = ["settled", "released", "rejected"].includes(existingOperation.status);
-        throw new CreditError(
-          operationFinished
-            ? "本次请求已经处理完成，请勿重复提交"
-            : "本次请求已在处理中，请勿重复提交",
-          {
-            code: operationFinished
-              ? "CREDIT_OPERATION_ALREADY_PROCESSED"
-              : "CREDIT_OPERATION_ALREADY_CLAIMED",
-            statusCode: 409,
-            details: {
-              status: existingOperation.status,
-              pricingVersion: existingOperation.pricingSnapshot?.version ?? null,
-            },
-          },
-        );
-      }
-      systemPrompt = await buildDirectChatSystemPrompt({
-        userSystemPrompt, systemPromptSuffix, enableWebSearch, searchContextSection: "",
-      });
-      billingSettings = await getBillingSettings();
-      pricingSnapshot = createPricingSnapshot(billingSettings);
-      reservationTransaction = await reserveCredits({
-        operationId,
-        userId: user.userId,
-        type: "model_usage",
-        feature: enableWebSearch ? "chat_web_search" : "chat",
-        provider,
-        model,
-        usage: { requestFingerprint },
-        pricingSnapshot,
-        executionClaimId: claimId,
-      });
-      if (
-        reservationTransaction?.status !== "reserved"
-        || reservationTransaction?.executionClaimId !== claimId
-      ) {
-        throw new CreditError("聊天费用记录状态异常", {
-          code: "CREDIT_RESERVATION_STATE_CONFLICT",
-          statusCode: 409,
-          details: { status: reservationTransaction?.status },
-        });
-      }
-      operationClaimed = true;
-    } catch (billingError) {
-      return creditErrorResponse(billingError, "聊天费用记录失败");
-    }
+    const systemPrompt = await buildDirectChatSystemPrompt({
+      userSystemPrompt, systemPromptSuffix, enableWebSearch, searchContextSection: "",
+    });
 
     let chatMessages = [];
     let newlyBoundFileIds = [];
@@ -524,25 +418,8 @@ async function POSTHandler(req) {
         writePermitTime = updatedConv.updatedAt?.getTime?.() ?? userMsgTime.getTime();
       }
     } catch (preparationError) {
-      let billingCleanupError = null;
-      if (operationClaimed) {
-        try {
-          await releaseCredits(operationId, {
-            usage: { requestFingerprint, preparationFailed: true },
-            pricingSnapshot,
-          });
-        } catch (releaseError) {
-          billingCleanupError = releaseError;
-          try {
-            await markReviewRequired(operationId, {
-              reason: releaseError?.message || "本地准备失败后无法结束费用记录",
-              usage: { requestFingerprint, preparationFailed: true },
-            });
-          } catch { /* preserve the release error */ }
-        }
-      }
       try { await rollbackPreparedTurn(); } catch { /* ignore */ }
-      throw billingCleanupError || preparationError;
+      throw preparationError;
     }
 
     const encoder = new TextEncoder();
@@ -557,19 +434,11 @@ async function POSTHandler(req) {
       async start(controller) {
         let fullText = "";
         let fullThought = "";
-        let finalUsage = null;
-        const usageRecords = [];
-        let upstreamRequestCount = 0;
         let finalProviderState = null;
         let finalMessagePersisted = false;
-        let billingFinalized = false;
         const citations = [];
         const toolRecords = [];
-        const observedUpstreamIds = new Set();
         let sendEvent;
-        let sendBillingEvent;
-        let billingUsage;
-        let finalizeBilling;
 
         const rollbackCurrentTurn = async ({ includePersisted = false, preserveCreatedConversation = false } = {}) => {
           if (finalMessagePersisted && !includePersisted) return false;
@@ -595,80 +464,9 @@ async function POSTHandler(req) {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}${padding}\n\n`));
           };
 
-          sendBillingEvent = (type, transaction) => {
-            if (!clientAborted) {
-              sendEvent({
-                type,
-                billing: billingResult(transaction),
-                messagePersisted: finalMessagePersisted,
-              });
-            }
-          };
-
-          billingUsage = () => ({
-            model,
-            requestFingerprint,
-            usageRecords,
-            upstreamRequestCount,
-            upstreamRequestIds: Array.from(observedUpstreamIds),
-          });
-
-          finalizeBilling = async ({ reason = "" } = {}) => {
-            if (billingFinalized) return null;
-            const upstreamRequestIds = Array.from(observedUpstreamIds);
-            const hasUnmeteredUpstream = upstreamRequestCount > usageRecords.length;
-            let transaction;
-            if (hasUnmeteredUpstream) {
-              transaction = await markReviewRequired(operationId, {
-                reason: reason || "上游模型请求已发出，但没有取得完整用量",
-                usage: billingUsage(),
-              });
-              billingFinalized = true;
-              sendBillingEvent("credit_review_required", transaction);
-              return { transaction, reviewRequired: true };
-            }
-
-            if (usageRecords.length > 0) {
-              let costs;
-              try {
-                costs = calculateAccumulatedCosts({
-                  model,
-                  provider,
-                  usageRecords,
-                  settings: billingSettings,
-                  requestFingerprint,
-                });
-              } catch (costError) {
-                transaction = await markReviewRequired(operationId, {
-                  reason: costError?.message || reason || "无法计算完整用量",
-                  usage: billingUsage(),
-                });
-                billingFinalized = true;
-                sendBillingEvent("credit_review_required", transaction);
-                return { transaction, reviewRequired: true };
-              }
-              transaction = await settleCredits({
-                operationId,
-                ...costs,
-                pricingSnapshot,
-                upstreamRequestIds,
-              });
-            } else {
-              transaction = await releaseCredits(operationId, {
-                usage: billingUsage(),
-                pricingSnapshot,
-                upstreamRequestIds,
-              });
-            }
-            billingFinalized = true;
-            sendBillingEvent("credit_settled", transaction);
-            return { transaction, reviewRequired: false };
-          };
-
           const resolvePassMaxOutputTokens = ({ inputPayload }) => {
             const estimatedInputTokens = estimateChatInputTokens({
               inputPayload,
-              provider,
               files: estimatedInputFiles,
             });
             const outputBudget = Math.min(modelConfig.defaultOutputTokens, modelConfig.contextWindow - estimatedInputTokens);
@@ -678,10 +476,6 @@ async function POSTHandler(req) {
             return outputBudget;
           };
 
-          sendEvent({
-            type: "credit_reserved",
-            billing: billingResult(reservationTransaction),
-          });
           const sendHeartbeat = () => {
             try { if (!clientAborted) controller.enqueue(encoder.encode(`: ping ${Date.now()}\n\n`)); } catch { /* ignore */ }
           };
@@ -707,16 +501,6 @@ async function POSTHandler(req) {
             onReplace(value) { fullText = value.text; fullThought = ""; citations.length = 0; sendEvent({ type: "replace", ...value }); },
             signal: req.signal,
             resolveMaxOutputTokens: resolvePassMaxOutputTokens,
-            onUpstreamRequest() {
-              upstreamRequestCount += 1;
-            },
-            onUpstreamId(id) {
-              if (typeof id === "string" && id) observedUpstreamIds.add(id);
-            },
-            onUsageRecord(record) {
-              usageRecords.push(record);
-              for (const id of collectUpstreamRequestIds([record])) observedUpstreamIds.add(id);
-            },
             onText(delta) {
               if (!delta || clientAborted) return;
               fullText += delta;
@@ -733,11 +517,9 @@ async function POSTHandler(req) {
             await Conversation.updateOne({ _id: currentConversationId, userId: user.userId, title: currentConversation.title }, { $set: { title: result.title.slice(0, 200) } });
             sendEvent({ type: "conversation_title", title: result.title });
           }
-          finalUsage = result.usage || null;
           finalProviderState = result.providerState || null;
 
           if (clientAborted) {
-            await finalizeBilling({ reason: "用户中断了聊天请求" });
             await rollbackCurrentTurn();
             try { controller.close(); } catch { /* ignore */ }
             return;
@@ -748,14 +530,11 @@ async function POSTHandler(req) {
 
           if (user && currentConversationId) {
             if (clientAborted) {
-              await finalizeBilling({ reason: "用户中断了聊天请求" });
               await rollbackCurrentTurn();
               try { controller.close(); } catch { /* ignore */ }
               return;
             }
-            const providerState = finalProviderState
-              ? { ...finalProviderState, usage: finalUsage }
-              : (finalUsage ? { usage: finalUsage } : undefined);
+            const providerState = finalProviderState || undefined;
             const modelMessage = {
               id: resolvedModelMessageId,
               role: "model",
@@ -784,13 +563,11 @@ async function POSTHandler(req) {
             finalMessagePersisted = true;
             writePermitTime = persistedConversation.updatedAt?.getTime?.() ?? Date.now();
             if (clientAborted) {
-              await finalizeBilling({ reason: "用户中断了聊天请求" });
               await rollbackCurrentTurn({ includePersisted: true });
               try { controller.close(); } catch { /* ignore */ }
               return;
             }
           }
-          await finalizeBilling();
           if (clientAborted) {
             await rollbackCurrentTurn({ includePersisted: true });
             try { controller.close(); } catch { /* ignore */ }
@@ -810,25 +587,6 @@ async function POSTHandler(req) {
           controller.close();
         } catch (err) {
           const error = normalizeProviderError(err);
-          let billingError = null;
-          if (!billingFinalized) {
-            try {
-              const settlement = await finalizeBilling({ reason: error?.message || "聊天执行失败" });
-              if (settlement?.reviewRequired) {
-                billingError = Object.assign(new Error("本次模型用量无法自动核对，费用已标记待核对"), { publicMessage: true });
-              }
-            } catch (settlementError) {
-              billingError = settlementError;
-              try {
-                const reviewTransaction = await markReviewRequired(operationId, {
-                  reason: settlementError?.message || "费用记录失败",
-                  usage: billingUsage(),
-                });
-                billingFinalized = true;
-                sendBillingEvent("credit_review_required", reviewTransaction);
-              } catch { /* retain the settlement error */ }
-            }
-          }
           if (clientAborted) {
             try { await rollbackCurrentTurn({ includePersisted: true }); } catch { /* ignore */ }
             try { controller.close(); } catch { /* ignore */ }
@@ -836,11 +594,9 @@ async function POSTHandler(req) {
           }
           try { await rollbackCurrentTurn(); } catch { /* ignore */ }
           try {
-            const streamError = billingError || error;
-            const message = streamError instanceof CreditError
-              || streamError?.publicMessage === true
-              || (Number.isInteger(streamError?.status) && streamError.status >= 400 && streamError.status < 500)
-              ? streamError.message
+            const message = error?.publicMessage === true
+              || (Number.isInteger(error?.status) && error.status >= 400 && error.status < 500)
+              ? error.message
               : "发送消息失败";
             const errorPayload = JSON.stringify({
               type: "stream_error",
@@ -874,7 +630,6 @@ async function POSTHandler(req) {
     return new Response(responseStream, { headers });
   } catch (error) {
     console.error("[Chat] handle chat request:", error);
-    if (error instanceof CreditError) return creditErrorResponse(error, "聊天费用记录失败");
     const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599
       ? error.status
       : 500;

@@ -22,9 +22,6 @@ const MiniMaxAudioGenerationSchema = new mongoose.Schema({
   languageBoost: { type: String, enum: Object.keys(MINIMAX_LANGUAGE_BOOSTS), required: true },
   soundEffect: { type: String, enum: [...MINIMAX_SOUND_EFFECTS], required: true },
   textNormalization: { type: String, enum: [...MINIMAX_TEXT_NORMALIZATION_MODES], required: true },
-  characters: { type: Number, min: 0, required: true },
-  bytes: { type: Number, min: 1, required: true },
-  requestId: { type: String, default: "", maxlength: 200 },
   audioFileId: { type: String, required: true, index: true },
 }, { timestamps: true });
 

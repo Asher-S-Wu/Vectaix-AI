@@ -16,9 +16,6 @@ const ElevenLabsAudioGenerationSchema = new mongoose.Schema({
   similarityBoost: { type: Number, min: 0, max: 1, required: true },
   style: { type: Number, min: 0, max: 1, required: true },
   useSpeakerBoost: { type: Boolean, required: true },
-  characters: { type: Number, min: 0, required: true },
-  bytes: { type: Number, min: 1, required: true },
-  requestId: { type: String, default: "", maxlength: 200 },
   audioFileId: { type: String, required: true, index: true },
 }, { timestamps: true });
 

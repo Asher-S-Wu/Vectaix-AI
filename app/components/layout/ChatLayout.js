@@ -32,7 +32,6 @@ export default function ChatLayout({
   onRenameConversation,
   onTogglePinConversation,
   onOpenProfile,
-  onOpenUsage,
   onLogout,
   onCloseSidebar,
   onToggleSidebar,
@@ -99,8 +98,6 @@ export default function ChatLayout({
           onOpenResources={onOpenResources}
           projectName={projectName}
           userId={user?.id}
-          tasks={tasks}
-          onOpenUsage={onOpenUsage}
         />
         <main className="chat-main" data-home={isHome || undefined}>
           <MessageList

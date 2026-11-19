@@ -1,5 +1,5 @@
 const CLEANUP_INTERVAL_MS = 15 * 60 * 1000;
-const COST_RECONCILE_INTERVAL_MS = 60 * 1000;
+const IDENTITY_MAINTENANCE_INTERVAL_MS = 60 * 1000;
 
 function safeErrorDetails(error) {
   const errorType = /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(error?.name || "")
@@ -47,22 +47,16 @@ export async function register() {
       { removeLegacyGuestData },
       { ensureUserIndexes },
       { ensureSessionIndexes },
-      { ensureCreditTransactionIndexes },
-      { reconcileCreditTransactions },
     ] = await Promise.all([
       import("@/lib/server/storage/service"),
       import("@/lib/server/users/legacyIdentityCleanup"),
       import("@/models/User"),
       import("@/models/Session"),
-      import("@/models/CreditTransaction"),
-      import("@/lib/server/credits/service"),
     ]);
     const legacyCleanup = await removeLegacyGuestData();
     reportLegacyCleanupState(legacyCleanup);
     if (legacyCleanup.complete) await ensureUserIndexes();
     await ensureSessionIndexes();
-    await ensureCreditTransactionIndexes();
-    await reconcileCreditTransactions();
     await ensureStorageReady();
     await Promise.all([
       cleanupExpiredTemporaryFiles(),
@@ -114,10 +108,10 @@ export async function register() {
     const timer = setInterval(cleanup, CLEANUP_INTERVAL_MS);
     timer.unref?.();
 
-    let costReconcileRunning = false;
-    const reconcileCosts = async () => {
-      if (costReconcileRunning) return;
-      costReconcileRunning = true;
+    let identityMaintenanceRunning = false;
+    const maintainIdentity = async () => {
+      if (identityMaintenanceRunning) return;
+      identityMaintenanceRunning = true;
       try {
         const legacyCleanup = await removeLegacyGuestData();
         reportLegacyCleanupState(legacyCleanup);
@@ -125,15 +119,14 @@ export async function register() {
           await ensureUserIndexes();
           await ensureSessionIndexes();
         }
-        await reconcileCreditTransactions();
       } catch (error) {
-        console.error("[Costs] scheduled reconcile:", safeErrorDetails(error));
+        console.error("[Identity] scheduled maintenance:", safeErrorDetails(error));
       } finally {
-        costReconcileRunning = false;
+        identityMaintenanceRunning = false;
       }
     };
-    const costTimer = setInterval(reconcileCosts, COST_RECONCILE_INTERVAL_MS);
-    costTimer.unref?.();
+    const identityTimer = setInterval(maintainIdentity, IDENTITY_MAINTENANCE_INTERVAL_MS);
+    identityTimer.unref?.();
   } catch (error) {
     delete globalThis.__vectaixStorageCleanupStarted;
     throw error;

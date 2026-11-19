@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
 function completedResponse(index, output, text) {
-  const response = { id: `response-${index}`, status: 'completed', created_at: 1792720800, output, usage: { input_tokens: 1000, output_tokens: 200, input_tokens_details: { cached_tokens: 100 } } };
+  const response = { id: `response-${index}`, status: 'completed', output };
   if (index === 0) response.title = '资料核对';
   const events = [...(text ? [{ type: 'response.output_text.delta', delta: text }] : []), { type: 'response.completed', response }];
   return new Response(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
@@ -20,7 +20,7 @@ function completedResponse(index, output, text) {
 const functionCall = (id, name, args) => ({ type: 'function_call', id: `function-${id}`, call_id: id, name, arguments: JSON.stringify(args) });
 const reply = (id, text) => ({ type: 'message', id: `message-${id}`, role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: [] }] });
 
-test('真实任务队列完成计划、只读子助手与交付，六次模型请求分别结算并同步对话', { timeout: 30000 }, async t => {
+test('真实任务队列完成计划、只读子助手与交付，六次模型请求保留进度并同步对话', { timeout: 30000 }, async t => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-runner-'));
   const database = await MongoMemoryServer.create();
   process.env.MONGO_URI = database.getUri();
@@ -58,14 +58,12 @@ test('真实任务队列完成计划、只读子助手与交付，六次模型�
   const { default: Task } = await import('../../models/WorkbenchTask.js');
   const { default: Event } = await import('../../models/WorkbenchTaskEvent.js');
   const { default: Conversation } = await import('../../models/Conversation.js');
-  const { default: Transaction, ensureCreditTransactionIndexes } = await import('../../models/CreditTransaction.js');
   const { saveAdminModelSettings } = await import('../../lib/server/models/service.js');
   const { DEFAULT_MODEL_SETTINGS } = await import('../../lib/server/models/config.js');
   const { createTask } = await import('../../lib/server/workbench/tasks.js');
   const state = globalThis.__vectaixWorkbench;
   try {
     await dbConnect();
-    await ensureCreditTransactionIndexes();
     const user = await User.create({ email: 'runner@example.com', password: 'test-only' });
     await saveAdminModelSettings({ ...DEFAULT_MODEL_SETTINGS, apiKey: 'runner-test-key', }, user._id);
     const created = await createTask(String(user._id), { requestId: randomUUID(), prompt: '请安排子助手核对当前对话的资料，再汇总结果。', webSearch: { enabled: true } });
@@ -81,8 +79,6 @@ test('真实任务队列完成计划、只读子助手与交付，六次模型�
     assert.equal(requests.length, 6);
     assert.equal(lookedUp.length, 6, '每次模型请求均经过公开地址检查');
     assert.equal(task.output, finalAnswer);
-    assert.equal(task.billingReviewRequired, false);
-    assert.equal(task.activeOperationId, null);
     assert.deepEqual(task.plan.map(({ id, title, status }) => ({ id, title, status })), finished);
 
     const readonly = new Set(['deepseek_search', 'deepseek_fetch', 'list_documents', 'read_document', 'list_library', 'read_file', 'load_skill', 'read_skill_file', 'read_task_step', 'list_media', 'media_capabilities']);
@@ -102,21 +98,11 @@ test('真实任务队列完成计划、只读子助手与交付，六次模型�
     assert.deepEqual(JSON.parse(delegatedResult.output), { findings: childAnswer });
     assert.ok(!requests[4].input.some(item => item.type === 'function_call' && item.call_id === 'child-list'), '子助手原生上下文独立');
 
-    const records = await Transaction.find({ userId: user._id }).sort({ createdAt: 1 }).lean();
-    assert.equal(records.length, 6);
-    assert.deepEqual(records.map(record => record.operationId), Array.from({ length: 6 }, (_, index) => `workbench:${task._id}:${index}`));
-    assert.deepEqual(records.map(record => record.usage.pass), [0, 1, 2, 3, 4, 5]);
-    assert.ok(records.every(record => record.status === 'settled' && record.model === 'deepseek-flash'));
-    assert.ok(records.every(record => record.usage.inputTokens === 1000 && record.usage.outputTokens === 200));
-    const totalCny = 0.020424;
-    assert.ok(Math.abs(task.costCny - totalCny) < 1e-12);
-    assert.ok(Math.abs(records.reduce((sum, record) => sum + record.actualCostCny, 0) - totalCny) < 1e-12);
-
     const events = await Event.find({ taskId: task._id }).sort({ seq: 1 }).lean();
     assert.deepEqual(events.filter(event => event.type === 'tool_start').map(event => event.data.tool), ['update_plan', 'delegate_research', 'list_documents', 'update_plan']);
     assert.equal(events.filter(event => event.type === 'agent_start').length, 1);
     assert.equal(events.filter(event => event.type === 'agent_complete').length, 1);
-    assert.equal(events.filter(event => event.type === 'billing').length, 6);
+    assert.deepEqual(events.filter(event => event.type === 'model').map(event => event.data.pass), [0, 1, 2, 3, 4, 5]);
     assert.equal(events.at(-1).type, 'completed');
     const conversation = await Conversation.findById(task.conversationId).lean();
     const message = conversation.messages.find(item => item.id === task.modelMessageId);

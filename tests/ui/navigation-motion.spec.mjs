@@ -61,7 +61,7 @@ test('后台导航、资料栏与手机设置在减少动态效果时可以操�
     await page.getByRole('navigation', { name: '设置分类' }).waitFor();
     await page.getByRole('navigation', { name: '设置分类' }).getByRole('button', { name: /^管理后台/ }).click();
     await page.waitForURL(`${base}/settings?section=admin&adminSection=models`);
-    await page.getByRole('heading', { name: '模型服务' }).waitFor();
+    await page.getByRole('heading', { name: 'DeepSeek 对话服务', exact: true }).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(errors, []);
   } finally { await context.close(); await browser.close(); }
@@ -83,7 +83,7 @@ test('管理后台在设置右侧切换，保留列表、返回来源与可刷�
       if (request.isNavigationRequest() || (new URL(request.url()).pathname === '/settings' && request.headers().rsc === '1')) requests.push(request.url());
     });
     await navigation.getByRole('button', { name: '管理后台', exact: true }).click();
-    await page.getByRole('heading', { name: '模型服务', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'DeepSeek 对话服务', exact: true }).waitFor();
     assert.equal(await navigation.getByRole('button', { name: '管理后台', exact: true }).getAttribute('aria-current'), 'page');
     const adminNavigation = page.getByRole('navigation', { name: '后台管理', exact: true });
     for (const name of ['全局技能', '云端沙盒', '图片与语音']) {

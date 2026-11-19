@@ -414,7 +414,6 @@ export default function ChatApp({ initialUser }) {
           onManageProjects={() => setShowProjects(true)}
           onMoveConversation={moveConversation}
           onOpenResources={() => animateChange(() => setShowResources(true), "resources")}
-          onOpenUsage={() => openSettings("usage")}
           projectName={projects.find(item => item._id === projectId)?.name}
           tasks={taskActions.tasks}
           conversationsReady={conversationsReady}

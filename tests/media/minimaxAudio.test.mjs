@@ -54,28 +54,22 @@ test('从音色编号前缀判断语言，供试听选择中英文示例句', ()
   assert.deepEqual(minimaxVoiceLanguages('male-qn-qingse'), []);
 });
 
-test('使用 Bearer 密钥调用国内版接口，解码十六进制音频并保留计费字符与首次音色费用', async t => {
+test('使用 Bearer 密钥调用国内版接口，无 extra_info 也解码十六进制音频', async t => {
   const upstream = t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, 'https://api.minimax.cn/v1/t2a_v2');
     assert.equal(options.headers.Authorization, 'Bearer test-minimax-key');
     assert.equal(options.redirect, 'error');
     assert.equal(JSON.parse(options.body).voice_setting.voice_id, voiceId);
-    return ok({ data: { audio: Buffer.from('ID3-minimax').toString('hex'), status: 2 }, extra_info: { usage_characters: 26, usage_voice_count: 1 }, trace_id: 'trace-1' });
+    return ok({ data: { audio: Buffer.from('ID3-minimax').toString('hex'), status: 2 }, trace_id: 'trace-1' });
   });
   const result = await synthesizeMiniMaxSpeech(input);
-  assert.equal(result.audioBuffer.toString(), 'ID3-minimax');
-  assert.equal(result.mimeType, 'audio/mpeg');
-  assert.equal(result.characters, 26);
-  assert.equal(result.voiceCount, 1);
-  assert.equal(result.requestId, 'trace-1');
-  assert.equal(result.bytes, Buffer.byteLength(input.text, 'utf8'));
-  upstream.mock.mockImplementation(async () => ok({ data: { audio: '52494646' }, extra_info: { usage_characters: 4 } }));
+  assert.deepEqual(result, { audioBuffer: Buffer.from('ID3-minimax'), mimeType: 'audio/mpeg' });
+  upstream.mock.mockImplementation(async () => ok({ data: { audio: '52494646' } }));
   const wav = await synthesizeMiniMaxSpeech({ ...input, format: 'wav' });
   assert.equal(wav.mimeType, 'audio/wav');
-  assert.equal(wav.voiceCount, 0);
 });
 
-test('业务错误码映射为明确提示，拒绝类错误标记为未计费；未知错误和格式问题进入核实', async t => {
+test('业务错误码映射为明确提示并保留上游拒绝分类，未知错误和格式问题正常报错', async t => {
   const upstream = t.mock.method(globalThis, 'fetch', async () => Response.json({ base_resp: { status_code: 1002, status_msg: 'rate limit' }, trace_id: 'trace-limit' }));
   await assert.rejects(synthesizeMiniMaxSpeech(input), { status: 429, requestId: 'trace-limit', upstreamRejected: true, code: 'MINIMAX_1002' });
   assert.equal(upstream.mock.callCount(), 1);
@@ -87,10 +81,10 @@ test('业务错误码映射为明确提示，拒绝类错误标记为未计费�
   await assert.rejects(synthesizeMiniMaxSpeech(input), { status: 502, upstreamRejected: false });
   upstream.mock.mockImplementation(async () => new Response('busy', { status: 503 }));
   await assert.rejects(synthesizeMiniMaxSpeech(input), { status: 502, upstreamRejected: false });
-  upstream.mock.mockImplementation(async () => ok({ data: { audio: 'xyz1' }, extra_info: { usage_characters: 2 } }));
+  upstream.mock.mockImplementation(async () => ok({ data: { audio: 'xyz1' } }));
   await assert.rejects(synthesizeMiniMaxSpeech(input), /音频数据有误/);
   upstream.mock.mockImplementation(async () => ok({ data: { audio: 'abcd' } }));
-  await assert.rejects(synthesizeMiniMaxSpeech(input), /计费用量/);
+  assert.deepEqual(await synthesizeMiniMaxSpeech(input), { audioBuffer: Buffer.from('abcd', 'hex'), mimeType: 'audio/mpeg' });
 });
 
 test('取消和缺失密钥均在网络请求前终止', async t => {
@@ -109,7 +103,7 @@ test('连接 MiniMax 超时返回明确提示并标记请求未送达，整个�
   assert.equal(upstream.mock.callCount(), 1);
 });
 
-test('等待 MiniMax 响应超时保留费用核实状态，与建立连接超时分开处理', async t => {
+test('等待 MiniMax 响应超时保留未知结果分类，与建立连接超时分开处理', async t => {
   t.mock.method(globalThis, 'fetch', async () => { throw new DOMException('The operation was aborted due to timeout', 'TimeoutError'); });
   await assert.rejects(synthesizeMiniMaxSpeech(input), { status: 504, upstreamRejected: false, message: /响应.*超时/ });
 });
@@ -126,7 +120,7 @@ test('MiniMax 连接使用 X25519 和 HTTP/1.1，并保留证书校验', async t
   assert.notEqual(connectionOptions.rejectUnauthorized, false);
 });
 
-test('音频响应传输中断返回连接提示，保留费用核实状态', async t => {
+test('音频响应传输中断返回连接提示并保留未知结果分类', async t => {
   t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({
     start(controller) {
       controller.error(new TypeError('terminated', { cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET', http2ErrorCode: 2 }) }));

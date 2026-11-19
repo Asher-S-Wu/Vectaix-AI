@@ -13,7 +13,7 @@ async function POSTHandler(request) {
     const parsed = await parseJsonRequest(request, "请求内容格式错误", 262144);
     if (!parsed.ok) return parsed.response;
     const body = parsed.body;
-    const result = await generateImage({ userId: String(user.userId), body, clientOperationId: request.headers.get("x-credit-operation-id"), signal: request.signal });
+    const result = await generateImage({ userId: String(user.userId), body, signal: request.signal });
     return Response.json(result.data, { status: result.status });
   } catch {
     return Response.json({ success: false, message: "图片生成失败" }, { status: 500 });

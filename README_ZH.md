@@ -21,7 +21,7 @@ Vectaix AI 是面向多步骤工作的 Agent 工作台。用户描述目标后�
 
 ### 模型
 
-在后台填写一个 DeepSeek 官方 API Key，统一启用 deepseek-flash 对话、思考、看图、搜索、阅读链接、文件理解和语音。可设置显示名称、思考强度、最大输出和海星／暗潮音色，费用按官方费率记录。独立媒体创作继续使用现有图片、ElevenLabs 和 MiniMax 服务。
+在后台填写一个 DeepSeek 官方 API Key，统一启用 deepseek-flash 对话、思考、看图、搜索、阅读链接、文件理解和语音。可设置显示名称、思考强度、最大输出和海星／暗潮音色。独立媒体创作继续使用现有图片、ElevenLabs 和 MiniMax 服务。
 
 ### 技能
 
@@ -29,7 +29,7 @@ Vectaix AI 是面向多步骤工作的 Agent 工作台。用户描述目标后�
 
 ### 图片与语音
 
-在管理后台打开「图片与语音」（`/settings?section=admin&adminSection=media`），配置服务地址、密钥和共享参数。「图片生成」和「语音合成」页签可管理图片设置和音色。配置完成后，用户可以直接让 Vectaix AI 制作图片或配音。每个用户的生成文件与费用记录分别保存。
+在管理后台打开「图片与语音」（`/settings?section=admin&adminSection=media`），配置服务地址、密钥和共享参数。「图片生成」和「语音合成」页签可管理图片设置和音色。配置完成后，用户可以直接让 Vectaix AI 制作图片或配音。每个用户的生成文件分别保存。
 
 密钥使用 `APP_SECRETS_KEY` 加密存储，后台只显示密钥是否已保存。
 

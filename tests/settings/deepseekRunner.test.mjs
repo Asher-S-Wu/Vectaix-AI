@@ -41,7 +41,7 @@ test('大项目的文档按需上传，调查子助手在自己的下一轮收�
     const body = JSON.parse(init.body), index = requests.length; requests.push(body);
     const output = index === 0 ? [call('delegate', 'delegate_research', { goal: `阅读资料编号${selected.fileId}并总结` })] : index === 1 ? [call('read', 'read_document', { fileId: selected.fileId })] : [message(index === 2 ? '子助手已经读到资料' : '已汇总资料')];
     const text = index === 2 ? '子助手已经读到资料' : index === 3 ? '已汇总资料' : '';
-    const response = { id: `response-${index}`, status: 'completed', created_at: 1792720800, output, usage: { input_tokens: 100, output_tokens: 20, input_tokens_details: { cached_tokens: 0 } } };
+    const response = { id: `response-${index}`, status: 'completed', output };
     const events = [...(text ? [{ type: 'response.output_text.delta', delta: text }] : []), { type: 'response.completed', response }];
     return new Response(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
   });
@@ -50,7 +50,7 @@ test('大项目的文档按需上传，调查子助手在自己的下一轮收�
     let task;
     for (let n = 0; n < 400; n++) { task = await Task.findById(created.task._id).lean(); if (!['queued', 'running'].includes(task.status)) break; await delay(25); }
     assert.equal(task.status, 'completed', task.error);
-    assert.equal(uploads, 1, '项目其他21份资料不应自动上传或收费');
+    assert.equal(uploads, 1, '项目其他21份资料不应自动上传');
     assert.equal(requests.length, 4);
     for (const request of requests) {
       assert.ok(request.tools.some(tool => tool.type === 'function' && tool.name === 'deepseek_search'));

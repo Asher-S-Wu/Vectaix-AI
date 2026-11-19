@@ -24,7 +24,6 @@ const characters = {
   files: { outline: 'stone', eyes: 'soft', look: [0, 2.5], idle: 'nod', activity: ['Vectaix AI 正在低头整理文件', 'Vectaix AI is sorting through your files'] },
   backups: { outline: 'dome', eyes: 'sleepy', idle: 'settle', activity: ['Vectaix AI 正在安稳地守着备份', 'Vectaix AI is quietly keeping your backups'] },
   permissions: { outline: 'dome', eyes: 'focus', idle: 'settle', gaze: 'scan', activity: ['Vectaix AI 正在警觉地站岗', 'Vectaix AI is standing guard'] },
-  usage: { outline: 'tall', eyes: 'open', look: [2, -2], idle: 'nod', gaze: 'glance', activity: ['Vectaix AI 正在抬头核对用量', 'Vectaix AI is checking the numbers'] },
   models: { outline: 'pebble', eyes: 'dot', look: [0, -1], idle: 'think', gaze: 'ponder', activity: ['Vectaix AI 正在琢磨模型配置', 'Vectaix AI is mulling over the models'] },
   skills: { outline: 'drop', eyes: 'happy', idle: 'bounce', activity: ['Vectaix AI 学会了新技能，很开心', 'Vectaix AI is delighted with a new skill'] },
   sandbox: { outline: 'stone', eyes: 'focus', look: [0, 2.5], idle: 'type', gaze: 'read', activity: ['Vectaix AI 正在埋头敲代码', 'Vectaix AI is heads-down typing'] },

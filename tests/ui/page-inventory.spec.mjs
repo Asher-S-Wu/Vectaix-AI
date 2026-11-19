@@ -5,11 +5,11 @@ import { chromium } from 'playwright-chromium';
 
 const base = 'http://localhost:3100';
 const pages = (await readdir(new URL('../../app', import.meta.url), { recursive: true })).filter(name => name === 'page.js' || name.endsWith('/page.js')).map(name => `/${name.replace(/\([^/]+\)\//g, '').replace(/(^|\/)page\.js$/, '')}`).filter(route => route !== '/settings').sort();
-const sections = ['general', 'assistant', 'connections', 'browser', 'files', 'backups', 'permissions', 'usage'];
+const sections = ['general', 'assistant', 'connections', 'browser', 'files', 'backups', 'permissions'];
 const adminSections = ['models', 'skills', 'sandbox', 'media', 'image', 'audio', 'users'];
 const routes = [...pages, ...sections.map(section => `/settings?section=${section}`), ...adminSections.map(section => `/settings?section=admin&adminSection=${section}`)];
 
-test('逐页检查全部前后台页面和八项设置在桌面与手机深色下的渲染、权限和横向布局', { timeout: 240000 }, async () => {
+test('逐页检查全部前后台页面和七项设置在桌面与手机深色下的渲染、权限和横向布局', { timeout: 240000 }, async () => {
   const browser = await chromium.launch();
   let checked = 0;
   try {

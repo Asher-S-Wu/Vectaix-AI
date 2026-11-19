@@ -19,7 +19,7 @@ export default function ReplyActions({text}) {
     if (state !== 'idle') { request.current?.abort(); player.current?.pause(); setState('idle'); return; }
     setState('loading'); const controller = new AbortController(); request.current = controller;
     try {
-      const data = await apiJson('/api/voice/speak',{method:'POST',body:{text},headers:{'x-credit-operation-id':crypto.randomUUID()},signal:controller.signal});
+      const data = await apiJson('/api/voice/speak',{method:'POST',body:{text},signal:controller.signal});
       if (controller.signal.aborted) return;
       const audio = new Audio(data.audioUrl); player.current = audio;
       audio.onended = ()=>setState('idle'); audio.onerror = ()=>{setState('idle');toast.error(["音频播放失败", "Audio playback failed"]);};

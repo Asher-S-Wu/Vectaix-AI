@@ -63,7 +63,6 @@ test("Micu 使用实际 HTTP 连接完成文生图及单图、多图表单请求
     const images = Array.from({ length: count }, (_, index) => new File([PNG], `参考-${index}.png`, { type: "image/png" }));
     const result = await requestMicuImage({ ...PARAMS, images, signal: AbortSignal.timeout(5000) });
     assert.deepEqual(result.input, PNG);
-    assert.equal(result.requestId, "real-http-test");
     const sent = received[count];
     assert.equal(sent.url, `/v1/images/${count ? "edits" : "generations"}`);
     assert.equal(sent.headers.authorization, "Bearer server-secret");
@@ -92,18 +91,15 @@ test('图片服务使用管理员保存的独立密钥', async () => {
   });
 });
 
-test("文生图只发一次 JSON 请求并解码图片、保留用量和真实请求 ID", async (t) => {
+test("文生图只发一次 JSON 请求，无用量信息也解码图片", async (t) => {
   const { requestMicuImage } = await requestModule(t);
-  const usage = { input_tokens: 23, output_tokens: 120, input_tokens_details: { image_tokens: 3 } };
   const calls = [];
-  let dispatched = 0;
   t.mock.method(undici, "fetch", async (url, options) => {
     calls.push({ url, options });
-    return imageResponse({ request_id: "req-micu-1", usage });
+    return imageResponse({ request_id: "req-micu-1" });
   });
-  const result = await requestMicuImage({ ...PARAMS, onRequestDispatched: () => dispatched++ });
+  const result = await requestMicuImage(PARAMS);
   assert.equal(calls.length, 1);
-  assert.equal(dispatched, 1);
   assert.equal(calls[0].url, "https://www.micuapi.ai/v1/images/generations");
   assert.equal(calls[0].options.method, "POST");
   assert.equal(calls[0].options.headers.Authorization, "Bearer server-secret");
@@ -112,7 +108,7 @@ test("文生图只发一次 JSON 请求并解码图片、保留用量和真实�
   assert.deepEqual(JSON.parse(calls[0].options.body), {
     ...PARAMS, n: 1, response_format: "b64_json",
   });
-  assert.deepEqual(result, { input: PNG, mimeType: "image/png", requestId: "req-micu-1", usage, attempts: [{ success: true, requestId: "req-micu-1", usage }] });
+  assert.deepEqual(result, { input: PNG, mimeType: "image/png" });
 });
 
 test("两款模型的十四种尺寸选项均固定发送 low 给 Micu", async (t) => {
@@ -184,8 +180,7 @@ for (const count of [1, 2]) {
     });
     const result = await requestMicuImage({ ...PARAMS, images });
     assert.equal(calls, 1);
-    assert.equal(result.requestId, undefined);
-    assert.equal(result.usage, undefined);
+    assert.deepEqual(result, { input: PNG, mimeType: "image/png" });
   });
 }
 
@@ -202,7 +197,6 @@ test("返回实际 JPEG/WebP 内容时按真实类型保存，不使用响应自
     const result = await requestMicuImage(PARAMS);
     assert.deepEqual(result.input, fixture.input);
     assert.equal(result.mimeType, fixture.mimeType);
-    assert.equal(result.requestId, "header-id");
     fetchMock.mock.restore();
   }
 });
@@ -424,22 +418,6 @@ test("每次尝试的 600 秒时限覆盖等待响应和读取响应体", async 
   await pending;
 });
 
-test("保存前等待完成回调，回调失败时不保存图片", async (t) => {
-  const { generateAndStoreMicuImageFile } = await requestModule(t);
-  const usage = { output_tokens: 12 };
-  t.mock.method(undici, "fetch", async () => imageResponse({ request_id: "completed-id", usage }));
-  const callbackError = new Error("callback failed");
-  await assert.rejects(generateAndStoreMicuImageFile({
-    ...PARAMS,
-    userId: "invalid-owner-would-fail-if-storage-runs-first",
-    onUpstreamComplete: async (result) => {
-      assert.deepEqual(result, { requestId: "completed-id", usage, attempts: [{ success: true, requestId: "completed-id", usage }] });
-      await Promise.resolve();
-      throw callbackError;
-    },
-  }), (error) => error === callbackError);
-});
-
 test('临时错误按 1、2、4、8 秒重试，五次失败保留全部请求记录', async t => {
   const { default: timers } = await import('node:timers/promises');
   const waits = [];
@@ -457,7 +435,7 @@ test('临时错误按 1、2、4、8 秒重试，五次失败保留全部请求�
   assert.deepEqual(waits, [1000, 2000, 4000, 8000]);
 });
 
-test('网络失败后成功保留不确定尝试；余额不足即使 429 也不重试', async t => {
+test('网络失败后成功返回图片；余额不足即使 429 也不重试', async t => {
   const { default: timers } = await import('node:timers/promises');
   t.mock.method(timers, 'setTimeout', async () => {});
   const { requestMicuImage } = await requestModule(t);
@@ -467,10 +445,8 @@ test('网络失败后成功保留不确定尝试；余额不足即使 429 也不
     return imageResponse({ request_id: 'success' });
   });
   const result = await requestMicuImage(PARAMS);
-  assert.deepEqual(result.input, PNG);
-  assert.equal(result.attempts.length, 2);
-  assert.equal(result.attempts[0].upstreamRejected, false);
-  assert.equal(result.attempts[1].success, true);
+  assert.deepEqual(result, { input: PNG, mimeType: 'image/png' });
+  assert.equal(calls, 2);
   calls = 0;
   t.mock.method(undici, 'fetch', async () => { calls++; return Response.json({ error: { code: 'insufficient_quota', message: 'insufficient balance' } }, { status: 429 }); });
   await assert.rejects(requestMicuImage(PARAMS), /insufficient balance/);
@@ -499,7 +475,11 @@ test('等待重试时取消，立即停止且不发下一次请求', async t => 
 test('收到图片后取消时停止保存，不再发出图片请求', async t => {
   const { generateAndStoreMicuImageFile } = await requestModule(t);
   const controller = new AbortController();
-  const upstream = t.mock.method(undici, 'fetch', async () => imageResponse());
-  await assert.rejects(generateAndStoreMicuImageFile({ ...PARAMS, userId: 'not-a-valid-storage-owner', signal: controller.signal, onUpstreamComplete: () => controller.abort() }), { name: 'AbortError' });
+  const upstream = t.mock.method(undici, 'fetch', async () => {
+    const response = imageResponse();
+    controller.abort();
+    return response;
+  });
+  await assert.rejects(generateAndStoreMicuImageFile({ ...PARAMS, userId: 'not-a-valid-storage-owner', signal: controller.signal }), { name: 'AbortError' });
   assert.equal(upstream.mock.callCount(), 1);
 });
