@@ -180,7 +180,7 @@ export default function Select({
             initial={reduceMotion ? false : { opacity: 0, scale: 0.97, y: position.placement === "bottom" ? -4 : 4 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: position.placement === "bottom" ? -4 : 4 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             style={{
               position: "fixed",
               left: position.left,
@@ -212,7 +212,7 @@ export default function Select({
                     }}
                     className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                       isSelected
-                        ? "bg-primary/10 font-medium text-primary"
+                        ? "font-medium text-primary"
                         : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
                     }`}
                   >

@@ -10,7 +10,7 @@ export default function WorkspaceSwitch({ active, onNavigate }) {
     { id: "media", href: "/media", label: t("媒体创作", "Media"), tone: "sun" },
   ];
   return (
-    <nav aria-label={t("工作空间", "Workspace")} className="workspace-switch">
+    <nav aria-label={t("工作空间", "Workspace")} className="workspace-switch" data-active={active}>
       {items.map(item => (
         <Link key={item.id} href={item.href} mode onNavigate={onNavigate} aria-current={active === item.id ? "page" : undefined} className="workspace-switch-item">
           {active === item.id && <span aria-hidden="true" className="workspace-switch-pill" />}

@@ -31,11 +31,11 @@ export default function AuthModal({
       <motion.div
         initial={reduceMotion ? false : { opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, ease: "easeOut" }}
-        className="auth-modal my-auto w-full max-w-md shrink-0 rounded-3xl bg-white border border-zinc-100 p-6 sm:p-10 relative"
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        className="auth-modal my-auto w-full max-w-md shrink-0 rounded-3xl bg-white border border-zinc-200 p-6 sm:p-10 relative"
       >
 
-        <div role="group" aria-label={t("界面语言", "Interface language")} className="mb-4 flex justify-end gap-1 text-xs">{[{ id: "zh", label: "中文" }, { id: "en", label: "English" }].map(option => <button key={option.id} type="button" onClick={() => setLocale(option.id)} aria-pressed={locale === option.id} lang={option.id === "zh" ? "zh-CN" : "en"} className={`rounded-lg px-2.5 py-1.5 transition-colors ${locale === option.id ? "bg-primary/10 text-primary" : "text-zinc-500 hover:bg-zinc-100"}`}>{option.label}</button>)}</div>
+        <div role="group" aria-label={t("界面语言", "Interface language")} className="mb-4 flex justify-end gap-1 text-xs">{[{ id: "zh", label: "中文" }, { id: "en", label: "English" }].map(option => <button key={option.id} type="button" onClick={() => setLocale(option.id)} aria-pressed={locale === option.id} lang={option.id === "zh" ? "zh-CN" : "en"} className={`rounded-lg px-2.5 py-1.5 transition-[color,box-shadow] duration-150 ${locale === option.id ? "text-primary shadow-[inset_0_0_0_1px_var(--primary)]" : "text-zinc-500 hover:text-zinc-800"}`}>{option.label}</button>)}</div>
         <div className="flex flex-col items-center mb-6">
           <motion.div
             initial={reduceMotion ? false : { y: 8, rotate: -6, opacity: 0 }}
@@ -45,7 +45,7 @@ export default function AuthModal({
             <VectaixMascot variant={authMode} size={76} />
           </motion.div>
         </div>
-        <h1 className="text-xl font-semibold text-center mb-1.5 text-zinc-900">
+        <h1 className="text-2xl font-semibold tracking-[-0.02em] text-center mb-2 text-zinc-900">
           {authMode === "login" ? t("登录 Vectaix AI", "Sign in to Vectaix AI") : t("创建 Vectaix AI 账号", "Create a Vectaix AI account")}
         </h1>
         <p className="text-center text-zinc-500 mb-7 text-sm">

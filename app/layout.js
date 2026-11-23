@@ -1,6 +1,7 @@
 import './globals.css';
 import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/github-dark.css';
+import { Outfit } from 'next/font/google';
 import { headers } from 'next/headers';
 import { ToastProvider } from './components/common/ToastProvider';
 import { NavigationMotionProvider } from './components/layout/NavigationMotion';
@@ -13,6 +14,9 @@ import { localeTag, translate } from '@/lib/shared/i18n.mjs';
 import { AppearanceProvider } from '@/lib/client/theme';
 import { getAuthPayload } from '@/lib/auth';
 import UserSettings from '@/models/UserSettings';
+
+// Geometric, round-shouldered Latin for headings and the wordmark; Chinese falls back to the system face.
+const display = Outfit({ subsets: ['latin'], weight: ['500', '600'], variable: '--font-display', display: 'swap' });
 
 
 export async function generateMetadata() {
@@ -64,7 +68,7 @@ export default async function RootLayout({ children }) {
 `;
 
     return (
-        <html lang={localeTag(locale)} suppressHydrationWarning>
+        <html lang={localeTag(locale)} className={display.variable} suppressHydrationWarning>
             <head>
                 <script
                     nonce={nonce}

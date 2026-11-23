@@ -221,7 +221,7 @@ export default function ImageWorkspace({ canManageDefaults = false, serviceEnabl
             ) : null}
           </AnimatePresence>
 
-          <div role="group" aria-label={t("处理方式", "Mode")} className="relative grid grid-cols-2 gap-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-100 p-1">
+          <div role="group" aria-label={t("处理方式", "Mode")} className="relative grid grid-cols-2 gap-2 rounded-xl border border-zinc-200 dark:border-zinc-700 p-1">
             <button type="button" aria-pressed={mode === 'generate'} disabled={isGenerating} onClick={() => handleModeChange('generate')} className={`relative flex h-11 items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-colors ${mode === 'generate' ? 'text-zinc-800' : 'text-zinc-500 hover:text-zinc-700'}`}>
               {mode === 'generate' && (
                 <motion.span

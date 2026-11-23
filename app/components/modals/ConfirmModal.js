@@ -90,18 +90,18 @@ export default function ConfirmModal({
                     aria-labelledby={titleId}
                     aria-describedby={messageId}
                 >
-                    <div className="absolute inset-0 bg-black/40" />
+                    <div className="absolute inset-0 bg-black/25 backdrop-blur-[2px] dark:bg-black/50" />
                     <motion.div
-                        initial={{ scale: 0.95, opacity: 0, y: 8 }}
+                        initial={{ scale: 0.96, opacity: 0, y: 6 }}
                         animate={{ scale: 1, opacity: 1, y: 0 }}
-                        exit={{ scale: 0.95, opacity: 0, y: 8 }}
-                        transition={{ duration: 0.18 }}
+                        exit={{ scale: 0.97, opacity: 0, y: 4, transition: { duration: 0.14 } }}
+                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
                         onClick={(e) => e.stopPropagation()}
                         className="relative bg-white rounded-2xl shadow-pop border border-zinc-200 dark:border-zinc-700 max-w-sm w-full p-6"
                     >
                         <div className="flex items-start gap-3">
-                            {danger && <span aria-hidden="true" className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-500">
-                                <AlertTriangle size={18} />
+                            {danger && <span aria-hidden="true" className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-red-200 text-red-500">
+                                <AlertTriangle size={17} strokeWidth={1.8} />
                             </span>}
                             <div className="min-w-0">
                                 <h2 id={titleId} className="text-base font-semibold text-zinc-800">
@@ -117,7 +117,7 @@ export default function ConfirmModal({
                                 ref={cancelRef}
                                 onClick={handleCancel}
                                 disabled={isProcessing}
-                                className="min-h-10 px-4 py-2 text-sm font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="min-h-10 px-4 py-2 text-sm font-medium text-zinc-700 border border-zinc-200 hover:border-zinc-300 hover:bg-zinc-50 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed dark:border-zinc-700"
                             >
                                 {cancelText}
                             </button>

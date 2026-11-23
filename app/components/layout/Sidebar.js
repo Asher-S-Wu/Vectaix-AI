@@ -54,7 +54,7 @@ function ConversationMenu({ anchor, position, pinned, onClose, onPin, onRename, 
 
   const item = "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:bg-zinc-100 focus-visible:outline-none dark:text-zinc-200";
   return createPortal(
-    <div ref={menuRef} role="menu" aria-label={t("对话操作", "Chat actions")} style={{ position: "fixed", width: MENU_WIDTH, ...position }} className="z-[60] rounded-xl border border-zinc-200 bg-white p-1 shadow-pop dark:border-zinc-700">
+    <div ref={menuRef} role="menu" aria-label={t("对话操作", "Chat actions")} style={{ position: "fixed", width: MENU_WIDTH, "--pop-origin": position.top === undefined ? "bottom right" : "top right", ...position }} className="pop-in z-[60] rounded-xl border border-zinc-200 bg-white p-1 shadow-pop dark:border-zinc-700">
       <button type="button" role="menuitem" className={item} onClick={onPin}>{pinned ? <PinOff size={15} /> : <Pin size={15} />}{pinned ? t("取消置顶", "Unpin") : t("置顶", "Pin")}</button>
       <button type="button" role="menuitem" className={item} onClick={onRename}><Pencil size={15} />{t("重命名", "Rename")}</button>
       <button type="button" role="menuitem" className={item} onClick={onMove}><FolderInput size={15} />{t("移动到项目", "Move to project")}</button>
@@ -167,26 +167,22 @@ export default function Sidebar({
         <div className="px-3 pb-3"><WorkspaceSwitch active="agent" onNavigate={onClose} /></div>
 
         <div className="flex flex-col gap-0.5 px-3 pb-3">
-          <button
-            onClick={onStartNewChat}
-            type="button"
-            className="nav-pill flex min-h-10 items-center gap-2.5 rounded-xl px-3 text-sm font-medium text-zinc-800 transition-transform active:scale-[0.98]"
-          >
-            <SquarePen size={16} className="text-zinc-500" />
+          <button onClick={onStartNewChat} type="button" className="new-task">
+            <SquarePen size={16} />
             {t("新任务", "New task")}
           </button>
-          {user?.isAdmin && <Link href="/settings?section=admin" onNavigate={onClose} className="hover-wash mt-1 flex min-h-10 items-center gap-2.5 rounded-xl px-3 text-sm text-zinc-600 transition-colors hover:text-zinc-900"><Settings2 size={16} className="text-zinc-500" />{t("管理后台", "Admin")}</Link>}
+          {user?.isAdmin && <Link href="/settings?section=admin" onNavigate={onClose} className="hover-wash mt-1 flex min-h-10 items-center gap-2.5 rounded-[10px] px-3 text-sm text-zinc-600 hover:text-zinc-900"><Settings2 size={16} className="text-zinc-500" />{t("管理后台", "Admin")}</Link>}
         </div>
 
         <div className="px-3 pb-3">
-          <div className="mb-1.5 flex items-center justify-between pl-3 pr-1"><span className="text-xs text-zinc-500">{t("项目", "Projects")}</span><button type="button" onClick={onManageProjects} className="hover-wash rounded-md px-1.5 py-1 text-xs text-zinc-500 transition-colors hover:text-zinc-900">{t("管理项目", "Manage projects")}</button></div>
+          <div className="flex items-center justify-between pr-1"><span className="sidebar-label">{t("项目", "Projects")}</span><button type="button" onClick={onManageProjects} className="hover-wash -mt-1.5 rounded-md px-1.5 py-1 text-xs text-zinc-500 hover:text-zinc-900">{t("管理项目", "Manage projects")}</button></div>
           <Select ariaLabel={t("筛选项目对话", "Filter chats by project")} value={activeProjectId === null ? "" : activeProjectId} onChange={value => onSelectProject(value === "" ? null : value)} options={[
             { id: "all", label: t("全部对话", "All chats") },
             { id: "", label: t("未归类", "Uncategorized") },
             ...projects.map(project => ({ id: project._id, label: project.name })),
           ]} />
         </div>
-        <p aria-hidden="true" className="px-6 pb-1.5 text-xs text-zinc-500">{t("对话", "Chats")}</p>
+        <p aria-hidden="true" className="sidebar-label ml-3">{t("对话", "Chats")}</p>
         <nav aria-label={t("对话列表", "Chats")} className="flex-1 overflow-y-auto px-3 pb-3 space-y-0.5 fade-scrollbar">
           {!conversationsReady ? (
             <div className="space-y-1 pt-1" aria-hidden="true">
@@ -218,7 +214,8 @@ export default function Sidebar({
             return (
             <div
               key={conv._id}
-              className={`group relative rounded-xl transition-colors ${active ? "nav-pill" : "hover-wash"}`}
+              data-active={active || undefined}
+              className="conv-item group"
             >
               {editingId === conv._id ? (
                 <div className="p-1.5">
@@ -239,7 +236,7 @@ export default function Sidebar({
                     type="button"
                     onClick={() => onLoadConversation(conv._id)}
                     aria-current={active ? "page" : undefined}
-                    className={`flex w-full min-h-10 items-center gap-2 rounded-xl py-2 pl-3 pr-11 text-left text-sm transition-colors ${active ? "font-medium text-zinc-900" : "text-zinc-600"}`}
+                    className={`flex w-full min-h-10 items-center gap-2 rounded-[10px] py-2 pl-3 pr-11 text-left text-sm transition-colors ${active ? "font-medium text-zinc-900" : "text-zinc-600"}`}
                   >
                     {conv.pinned && <Pin size={13} className="shrink-0 text-primary" fill="currentColor" aria-hidden="true" />}
                     <span className="truncate">{conv.title}</span>
@@ -299,7 +296,7 @@ export default function Sidebar({
               <button
                 type="button"
                 onClick={onLogout}
-                className="rounded-xl p-2.5 text-zinc-500 transition-colors hover:bg-red-50 hover:text-red-500"
+                className="icon-button p-2.5 hover:!bg-red-50 hover:!text-red-500"
                 title={t("退出登录", "Sign out")}
                 aria-label={t("退出登录", "Sign out")}
               >

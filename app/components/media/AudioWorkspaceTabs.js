@@ -29,7 +29,7 @@ export default function AudioWorkspaceTabs({ tabs, activeTab, onChange, ariaLabe
 
   return (
     <div
-      className="relative grid gap-2 rounded-2xl border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-700"
+      className="relative grid gap-2 rounded-2xl border border-zinc-200 p-1 dark:border-zinc-700"
       style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
       role="tablist"
       aria-label={ariaLabel}

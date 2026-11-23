@@ -21,7 +21,7 @@ export function MediaServiceNotice({ enabled }) {
   const { user } = useMediaAccess();
   const returnTo = encodeURIComponent(usePathname());
   if (enabled) return null;
-  return <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900 dark:border-amber-900 dark:text-amber-200">
+  return <div role="status" className="rounded-xl border border-amber-300 px-4 py-3 text-sm leading-6 text-amber-800 dark:border-amber-900 dark:text-amber-200">
     {t('这项服务尚未开通。已有作品可以查看和删除，创作功能在管理员配置服务后开放。', 'This service has not been enabled. You can view and delete existing work. Creation becomes available after an administrator configures the service.')}
     {user.isAdmin && <Link href={`/settings?section=admin&adminSection=media&returnTo=${returnTo}`} className="ml-2 font-medium underline">{t('前往媒体设置', 'Open media settings')}</Link>}
   </div>;
@@ -73,7 +73,7 @@ export default function MediaShell({ user, children }) {
     <div className="media-main app-panel">
       <header className="media-topbar">
         <VectaixMascot variant={mascotVariant} size={36} />
-        <div className="ml-auto flex items-center gap-1"><HelpLink href={`/help?returnTo=${returnTo}`} /><button type="button" onClick={() => setLocale(locale === 'zh' ? 'en' : 'zh')} className="min-h-10 rounded-lg px-2 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-primary" aria-label={t('切换为 English', 'Switch to 中文')}>{locale === 'zh' ? 'English' : '中文'}</button></div>
+        <div className="ml-auto flex items-center gap-1"><HelpLink href={`/help?returnTo=${returnTo}`} /><button type="button" onClick={() => setLocale(locale === 'zh' ? 'en' : 'zh')} className="icon-button min-h-10 px-2 text-xs font-medium" aria-label={t('切换为 English', 'Switch to 中文')}>{locale === 'zh' ? 'English' : '中文'}</button></div>
       </header>
       <main className="media-content"><div className="media-content-inner"><MediaHeader />
         {loading ? <p role="status" className="py-12 text-sm text-zinc-500">{t('正在读取创作服务…', 'Loading creative services…')}</p> : error ? <div role="alert" className="space-y-4 py-12"><p className="text-sm text-red-600">{localizeMessage(error.message)}</p>{error.status === 401 ? <Link href="/" className="admin-button">{t('重新登录', 'Sign in again')}</Link> : <button type="button" className="admin-button" onClick={() => { setLoading(true); setError(null); void load(); }}>{t('重新加载', 'Reload')}</button>}</div> : children}

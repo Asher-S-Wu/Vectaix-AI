@@ -61,7 +61,7 @@ export default function SettingsCenter({ user, initialSection, initialAdminSecti
         <div className="px-5 pb-5 pt-4">
           <Link href={returnTo} className="hover-wash -ml-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-zinc-500 transition-colors hover:text-zinc-900"><ArrowLeft size={16} />{returnTo.startsWith('/media') ? t('返回媒体创作', 'Back to Media studio') : t("返回对话", "Back to chat")}</Link>
           <div className="mt-3 flex items-center justify-between gap-3">
-            <div className="min-w-0"><h1 className="text-2xl font-semibold">{t("设置", "Settings")}</h1><p className="mt-2 truncate text-xs text-zinc-500">{user.email}</p></div>
+            <div className="min-w-0"><h1 className="text-[28px] leading-tight tracking-[-0.02em]">{t("设置", "Settings")}</h1><p className="mt-2 truncate text-xs text-zinc-500">{user.email}</p></div>
             <div className="shrink-0 md:hidden"><VectaixMascot variant="settings" size={44} /></div>
           </div>
         </div>
@@ -70,11 +70,11 @@ export default function SettingsCenter({ user, initialSection, initialAdminSecti
         </nav>
       </aside>
       <main ref={contentRef} style={{ viewTransitionName: "workspace-content" }} className={`app-panel ${mobileDetail ? 'block' : 'hidden md:block'} min-w-0 flex-1 overflow-y-auto`}>
-        <header className="sticky top-0 z-20 border-b border-zinc-100 bg-app px-5 py-4 sm:px-10">
+        <header className="sticky top-0 z-20 border-b border-zinc-200 bg-app px-5 py-4 sm:px-10">
           <div className="mx-auto max-w-5xl">
-            <button type="button" className="-ml-2 mb-2 flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-zinc-500 hover:bg-zinc-100 hover:text-primary md:hidden" onClick={() => animateChange(() => setMobileDetail(false), "settings")}><ArrowLeft size={16} />{t("全部设置", "All settings")}</button>
+            <button type="button" className="hover-wash -ml-2 mb-2 flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-zinc-500 hover:text-primary md:hidden" onClick={() => animateChange(() => setMobileDetail(false), "settings")}><ArrowLeft size={16} />{t("全部设置", "All settings")}</button>
             <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0"><h2 className="text-xl font-semibold">{current[1]}</h2><p className="mt-1 text-sm text-zinc-500">{current[3]}</p></div>
+              <div key={section} className="rise-in min-w-0"><h2 className="text-xl font-semibold">{current[1]}</h2><p className="mt-1 text-sm text-zinc-500">{current[3]}</p></div>
               <VectaixMascot variant={mascotVariant} size={44} />
             </div>
           </div>

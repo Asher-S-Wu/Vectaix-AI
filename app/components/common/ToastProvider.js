@@ -8,26 +8,10 @@ import { AlertCircle, CheckCircle, Info, AlertTriangle, X } from "lucide-react";
 const ToastContext = createContext(null);
 
 const TOAST_TYPES = {
-  success: {
-    icon: CheckCircle,
-    bg: "toast-success",
-    iconColor: "text-emerald-500",
-  },
-  error: {
-    icon: AlertCircle,
-    bg: "toast-error",
-    iconColor: "text-red-500",
-  },
-  warning: {
-    icon: AlertTriangle,
-    bg: "toast-warning",
-    iconColor: "text-amber-500",
-  },
-  info: {
-    icon: Info,
-    bg: "toast-info",
-    iconColor: "text-primary",
-  },
+  success: { icon: CheckCircle, iconColor: "text-emerald-600" },
+  error: { icon: AlertCircle, iconColor: "text-red-500" },
+  warning: { icon: AlertTriangle, iconColor: "text-amber-600" },
+  info: { icon: Info, iconColor: "text-primary" },
 };
 
 const DEFAULT_DURATION = 4000;
@@ -47,21 +31,21 @@ function ToastItem({ toast, onDismiss }) {
     <motion.div
       layout
       role={toast.type === "error" ? "alert" : "status"}
-      initial={{ opacity: 0, y: -16 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{ type: "spring", stiffness: 420, damping: 32 }}
-      className={`flex items-center gap-2.5 pl-4 pr-2 py-2.5 rounded-2xl border shadow-pop ${config.bg} max-w-[calc(100vw-2rem)] sm:max-w-md`}
+      initial={{ opacity: 0, y: -12, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: -6, scale: 0.98, transition: { duration: 0.16 } }}
+      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+      className="toast pointer-events-auto flex items-center gap-2.5 rounded-xl border py-2 pl-3.5 pr-1.5 max-w-[calc(100vw-2rem)] sm:max-w-md"
     >
-      <Icon size={18} className={`flex-shrink-0 ${config.iconColor}`} />
-      <span className="toast-text text-sm font-medium break-words line-clamp-2">
+      <Icon size={17} strokeWidth={1.8} className={`flex-shrink-0 ${config.iconColor}`} />
+      <span className="toast-text text-sm break-words line-clamp-2">
         {message}
       </span>
       <button
         type="button"
         onClick={() => onDismiss(toast.id)}
         aria-label={t("关闭提示", "Dismiss notification")}
-        className="toast-close flex-shrink-0 p-1.5 rounded-full transition-colors"
+        className="toast-close flex-shrink-0 rounded-lg p-1.5"
       >
         <X size={14} />
       </button>
@@ -109,12 +93,8 @@ export function ToastProvider({ children }) {
         className="fixed z-[9999] top-0 left-0 right-0 flex flex-col items-center gap-2 pointer-events-none"
         style={{ paddingTop: "max(env(safe-area-inset-top, 12px), 12px)" }}
       >
-        <AnimatePresence mode="popLayout">
-          {toasts.map((t) => (
-            <div key={t.id} className="pointer-events-auto">
-              <ToastItem toast={t} onDismiss={dismiss} />
-            </div>
-          ))}
+        <AnimatePresence initial={false}>
+          {toasts.map((t) => <ToastItem key={t.id} toast={t} onDismiss={dismiss} />)}
         </AnimatePresence>
       </div>
     </ToastContext.Provider>
