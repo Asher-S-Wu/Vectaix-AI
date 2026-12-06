@@ -1,5 +1,4 @@
 'use client';
-
 import ImageWorkspace from '@/app/components/media/ImageWorkspace';
 import { MediaServiceNotice, useMediaAccess } from '@/app/components/media/MediaShell';
 

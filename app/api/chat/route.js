@@ -1,644 +1,132 @@
 import { localizedRoute } from '@/lib/server/localizedRoute';
-
-import dbConnect from "@/lib/db";
-import Conversation from "@/models/Conversation";
-import User from "@/models/User";
-import { getAuthPayload } from "@/lib/auth";
-import { rateLimit, getClientIP } from "@/lib/rateLimit";
-import { getModelConnection } from "@/lib/server/models/service";
-import {
-  isNonEmptyString,
-  sanitizeStoredMessagesStrict,
-  generateMessageId,
-} from "@/app/api/chat/utils";
-import {
-  CONVERSATION_WRITE_CONFLICT_ERROR,
-  buildConversationWriteCondition,
-  loadConversationForRoute,
-  nextConversationWriteTime,
-  rollbackConversationTurn,
-} from "@/app/api/chat/conversationState";
-import {
-  bindStoredFiles,
-  collectStoredFileIds,
-  deleteStoredFilesByIds,
-  findOwnedStoredFile,
-  getStoredFileAbsolutePath,
-  serializeStoredFile,
-} from "@/lib/server/storage/service";
-import { IMAGE_MIME_TYPES } from "@/lib/shared/attachments";
-import {
-  buildDirectChatSystemPrompt,
-} from "@/lib/server/chat/systemPromptBuilder";
-import {
-  parseSystemPrompt,
-  parseWebSearchEnabled,
-} from "@/lib/server/chat/requestConfig";
-import { normalizeProviderError, runDirectChat } from "@/lib/server/providers/directChat";
+import Conversation from '@/models/Conversation';
+import { getModelConnection } from '@/lib/server/models/service';
+import { isNonEmptyString, sanitizeStoredMessagesStrict } from '@/app/api/chat/utils';
+import { createChatSseResponse, createConversationTurn, nextWriteTime, parseAndAuthChatRequest } from '@/app/api/chat/_streamCore';
+import { collectStoredFileIds, findOwnedStoredFile, getStoredFileAbsolutePath, serializeStoredFile } from '@/lib/server/storage/service';
+import { IMAGE_MIME_TYPES } from '@/lib/shared/attachments';
+import { buildDirectChatSystemPrompt } from '@/lib/server/chat/systemPromptBuilder';
+import { parseSystemPrompt, parseWebSearchEnabled } from '@/lib/server/chat/requestConfig';
+import { normalizeProviderError, runDirectChat } from '@/lib/server/providers/directChat';
 import { nativeToolEvent } from '@/lib/server/deepseek/events';
 import { authorizeDeepSeekFile } from '@/lib/server/deepseek/files';
 import { createScopedFileQuery } from '@/lib/server/workbench/documents';
-import {
-  buildChatMessagesFromHistory,
-  buildCurrentUserMessage,
-  normalizeOpenAIMessageContentParts,
-} from "@/app/api/chat/providerMessageHelpers";
-import {
-  CHAT_RATE_LIMIT,
-  TEXT_CHAT_MAX_REQUEST_BYTES,
-  SSE_PADDING,
-  HEARTBEAT_INTERVAL_MS,
-} from "@/lib/server/chat/routeConstants";
-import { parseJsonRequest } from "@/lib/server/api/routeHelpers";
-import { estimateChatInputTokens } from "@/lib/server/chat/tokenEstimation";
-import { probeVideoDuration } from "@/lib/media/server/videoMetadata";
+import { buildChatMessagesFromHistory, buildCurrentUserMessage, normalizeOpenAIMessageContentParts } from '@/app/api/chat/providerMessageHelpers';
+import { TEXT_CHAT_MAX_REQUEST_BYTES } from '@/lib/server/chat/routeConstants';
+import { estimateChatInputTokens } from '@/lib/server/chat/tokenEstimation';
+import { probeVideoDuration } from '@/lib/media/server/videoMetadata';
+import { httpError, jsonError } from '@/app/api/_helpers';
 
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 const MIN_CHAT_OUTPUT_TOKENS = 256;
+const modelSupportsFile = (cfg, f) => f?.category === 'document' || (f?.category === 'image' && cfg.nativeInputs.includes('image') && IMAGE_MIME_TYPES.includes(f.mimeType)) || ((f?.category === 'audio' || f?.category === 'video') && cfg.nativeInputs.includes(f.category));
 
-function modelSupportsStoredFile(modelConfig, file) {
-  const attachmentSupport = { supportsImages: modelConfig.nativeInputs.includes("image"), supportsAudio: modelConfig.nativeInputs.includes("audio"), supportsVideo: modelConfig.nativeInputs.includes("video") };
-  if (file?.category === "image") {
-    return attachmentSupport.supportsImages && IMAGE_MIME_TYPES.includes(file.mimeType);
-  }
-  if (file?.category === "audio") return attachmentSupport.supportsAudio;
-  if (file?.category === "video") return attachmentSupport.supportsVideo;
-  if (file?.category === "document") return true;
-  return false;
-}
-
-function collectStoredFileOccurrences(messages) {
-  const fileIds = [];
-  for (const message of Array.isArray(messages) ? messages : []) {
-    for (const part of Array.isArray(message?.parts) ? message.parts : []) {
-      if (typeof part?.inlineData?.fileId === "string" && part.inlineData.fileId) {
-        fileIds.push(part.inlineData.fileId);
-      }
-      if (typeof part?.fileData?.fileId === "string" && part.fileData.fileId) {
-        fileIds.push(part.fileData.fileId);
-      }
-    }
-  }
-  return fileIds;
-}
-
-async function ensureChatMediaDurations(files, signal) {
-  await Promise.all(files.map(async (file) => {
-    if (!file || !["audio", "video"].includes(file.category)) return;
-    const field = file.category === "audio" ? "audioDuration" : "videoDuration";
-    if (Number.isFinite(file[field]) && file[field] > 0) return;
-    let duration;
-    try {
-      duration = await probeVideoDuration(getStoredFileAbsolutePath(file), { signal });
-    } catch {
-      const error = new Error(`无法读取${file.category === "audio" ? "音频" : "视频"}附件时长`);
-      error.status = 400;
-      throw error;
-    }
-    file[field] = duration;
-    await file.save();
-  }));
-}
-
-function unsupportedAttachmentError() {
-  const error = new Error("当前模型不支持这类文件");
-  error.status = 400;
-  return error;
-}
-
-function pushUniqueCitations(target, items) {
-  if (!Array.isArray(target) || !Array.isArray(items)) return false;
-  let changed = false;
-  for (const item of items) {
-    if (!item?.url) continue;
-    if (!target.some((citation) => citation.url === item.url)) {
-      target.push({
-        url: item.url,
-        title: item.title || item.url,
-      });
-      changed = true;
-    }
-  }
-  return changed;
-}
-
-async function POSTHandler(req) {
-  let writePermitTime = null;
-
+export const POST = localizedRoute(async (req) => {
   try {
-    const contentLength = req.headers.get("content-length");
-    if (contentLength && Number(contentLength) > TEXT_CHAT_MAX_REQUEST_BYTES) {
-      return Response.json({ error: "Request too large" }, { status: 413 });
-    }
-
-    const parsed = await parseJsonRequest(
-      req,
-      "Invalid JSON in request body",
-      TEXT_CHAT_MAX_REQUEST_BYTES
-    );
-    if (!parsed.ok) return parsed.response;
-    const body = parsed.body;
-
-    const {
-      prompt,
-      config,
-      history,
-      conversationId,
-      mode,
-      messages,
-      settings,
-      userMessageId,
-      modelMessageId,
-    } = body;
-
-    if (typeof prompt !== "string") {
-      return Response.json({ error: "Prompt is required" }, { status: 400 });
-    }
-    if (!Array.isArray(history)) {
-      return Response.json({ error: "history must be an array" }, { status: 400 });
-    }
-    const auth = await getAuthPayload(req);
-    if (!auth) {
-      return Response.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const clientIP = getClientIP(req);
-    const rateLimitKey = `chat:${auth.userId}:${clientIP}`;
-    const { success, resetTime } = rateLimit(rateLimitKey, CHAT_RATE_LIMIT);
-    if (!success) {
-      const retryAfter = Math.ceil((resetTime - Date.now()) / 1000);
-      return Response.json(
-        { error: "请求过于频繁，请稍后再试" },
-        { status: 429, headers: { "Retry-After": String(retryAfter), "X-RateLimit-Remaining": "0" } }
-      );
-    }
-
-    let user = null;
-    try {
-      await dbConnect();
-      const userDoc = await User.findById(auth.userId);
-      if (!userDoc) {
-        return Response.json({ error: "Unauthorized" }, { status: 401 });
-      }
-      user = auth;
-    } catch (dbError) {
-      console.error("[Chat] connect database:", dbError);
-      return Response.json({ error: "Database connection failed" }, { status: 500 });
-    }
-
+    const init = await parseAndAuthChatRequest(req, { ratePrefix: 'chat', maxBytes: TEXT_CHAT_MAX_REQUEST_BYTES, onDbError: (e) => { console.error('[Chat] connect database:', e); return jsonError('Database connection failed', 500); } });
+    if (init.error) return init.error;
+    const { auth, body } = init;
+    const { prompt, config, history, conversationId, mode, messages, settings, userMessageId, modelMessageId } = body;
     const connection = await getModelConnection();
     const modelConfig = connection.model;
     const model = modelConfig.id;
-    let currentConversationId = conversationId;
-    let currentConversation = await loadConversationForRoute({
-      conversationId: currentConversationId,
-      userId: user.userId,
-      expectedMediaType: null,
-    });
-    let createdConversationForRequest = false;
-    let previousMessages = Array.isArray(currentConversation?.messages) ? currentConversation.messages : [];
-    let previousUpdatedAt = currentConversation?.updatedAt ? new Date(currentConversation.updatedAt) : new Date();
-    if (currentConversation?.updatedAt) writePermitTime = previousUpdatedAt.getTime();
-
-    const currentAttachments = Array.isArray(config?.attachments)
-      ? config.attachments.filter((item) => ["audio", "video", "document"].includes(item?.category) && isNonEmptyString(item?.fileId))
-      : [];
-
-    const isRegenerateMode = mode === "regenerate" && user && currentConversationId && Array.isArray(messages);
-    const resolvedUserMessageId = (typeof userMessageId === "string" && userMessageId.trim()) ? userMessageId.trim() : generateMessageId();
-    const resolvedModelMessageId = (typeof modelMessageId === "string" && modelMessageId.trim()) ? modelMessageId.trim() : generateMessageId();
-
-    const userSystemPrompt = parseSystemPrompt(config?.systemPrompt);
-    const systemPromptSuffix = parseSystemPrompt(config?.systemPromptSuffix);
+    const turn = await createConversationTurn({ conversationId, userId: auth.userId, mode, messages, userMessageId, modelMessageId });
+    const attachments = (Array.isArray(config?.attachments) ? config.attachments : []).filter((i) => ['audio', 'video', 'document'].includes(i?.category) && isNonEmptyString(i?.fileId));
+    const images = (Array.isArray(config?.images) ? config.images : []).filter((i) => isNonEmptyString(i?.fileId));
     let enableWebSearch;
+    try { enableWebSearch = parseWebSearchEnabled(config?.webSearch); } catch (e) { return jsonError(e?.message || 'webSearch invalid'); }
+    if (!turn.isRegenerate && !isNonEmptyString(prompt) && !images.length && !attachments.length) return jsonError('请至少输入内容或上传附件');
+
+    const sanitizedRegen = turn.isRegenerate ? sanitizeStoredMessagesStrict(messages) : null;
+    const stateById = new Map(turn.previousMessages.filter((m) => m?.id && m?.providerState).map((m) => [m.id, m.providerState]));
+    const effectiveHistory = turn.isRegenerate ? sanitizedRegen : history.map((m) => (typeof m?.id === 'string' && stateById.has(m.id) ? { ...m, providerState: stateById.get(m.id) } : m));
+    const referencedIds = Array.from(new Set([...collectStoredFileIds(effectiveHistory), ...images.map((i) => i.fileId), ...attachments.map((i) => i.fileId)]));
+    const validated = await Promise.all(referencedIds.map((fileId) => findOwnedStoredFile({ userId: auth.userId, fileId })));
+    if (validated.some((f) => !f)) return jsonError('附件不存在或无权访问');
+    if (validated.some((f) => f.ownerType !== 'temporary' && !(f.ownerType === 'conversation' && turn.id && String(f.ownerId) === String(turn.id)))) return jsonError('附件已被其他内容占用');
+    if (validated.some((f) => !modelSupportsFile(modelConfig, f))) return jsonError('当前模型不支持这类文件');
+    await Promise.all(validated.map(async (file) => {
+      if (file?.category !== 'audio' && file?.category !== 'video') return;
+      const field = file.category === 'audio' ? 'audioDuration' : 'videoDuration';
+      if (Number.isFinite(file[field]) && file[field] > 0) return;
+      try { file[field] = await probeVideoDuration(getStoredFileAbsolutePath(file), { signal: req.signal }); }
+      catch { throw httpError(`无法读取${file.category === 'audio' ? '音频' : '视频'}附件时长`); }
+      await file.save();
+    }));
+
+    const fileDocMap = new Map(validated.map((f) => [f.fileId, f]));
+    const fileMap = new Map(validated.map((f) => [f.fileId, serializeStoredFile(f)]));
+    const historyFileIds = effectiveHistory.flatMap((m) => (Array.isArray(m?.parts) ? m.parts : []).flatMap((p) => [p?.inlineData?.fileId, p?.fileData?.fileId].filter(isNonEmptyString)));
+    const estimatedInputFiles = [...historyFileIds, ...(!turn.isRegenerate ? [...images, ...attachments].map((i) => i.fileId) : [])].map((id) => fileDocMap.get(id)).filter(Boolean);
+    const chatMessages = await buildChatMessagesFromHistory(effectiveHistory, { userId: auth.userId, connection, signal: req.signal });
+    const dbImages = images.map((i) => fileMap.get(i.fileId)).filter((f) => f?.category === 'image');
+    const dbAttachments = attachments.map((i) => fileMap.get(i.fileId)).filter((f) => f && ['audio', 'video', 'document'].includes(f.category));
+    const currentContent = turn.isRegenerate ? null : await buildCurrentUserMessage({ prompt, images: dbImages, attachments: dbAttachments, userId: auth.userId, connection, signal: req.signal });
+    if (!turn.isRegenerate && !currentContent.length) return jsonError('请至少输入内容或上传附件');
+    const systemPrompt = await buildDirectChatSystemPrompt({ userSystemPrompt: parseSystemPrompt(config?.systemPrompt), systemPromptSuffix: parseSystemPrompt(config?.systemPromptSuffix), enableWebSearch, searchContextSection: '' });
+
     try {
-      enableWebSearch = parseWebSearchEnabled(config?.webSearch);
-    } catch (error) {
-      return Response.json({ error: error?.message || "webSearch invalid" }, { status: 400 });
-    }
-    const requestedImages = Array.isArray(config?.images)
-      ? config.images.filter((item) => isNonEmptyString(item?.fileId))
-      : [];
-    if (!isRegenerateMode && !isNonEmptyString(prompt) && requestedImages.length === 0 && currentAttachments.length === 0) {
-      return Response.json({ error: "请至少输入内容或上传附件" }, { status: 400 });
-    }
-    let sanitizedRegenerateMessages = null;
-    if (isRegenerateMode) {
-      try {
-        sanitizedRegenerateMessages = sanitizeStoredMessagesStrict(messages);
-      } catch (error) {
-        return Response.json({ error: error?.message || "messages invalid" }, { status: 400 });
-      }
-    }
-
-    const attachStoredProviderState = (msgs) => {
-      const storedById = new Map(
-        previousMessages
-          .filter((message) => typeof message?.id === "string" && message.id && message?.providerState)
-          .map((message) => [message.id, message.providerState])
-      );
-      return msgs.map((message) => {
-        const state = typeof message?.id === "string" ? storedById.get(message.id) : null;
-        return state ? { ...message, providerState: state } : message;
-      });
-    };
-    const effectiveHistory = isRegenerateMode
-      ? sanitizedRegenerateMessages
-      : attachStoredProviderState(history);
-    const referencedFileIds = Array.from(new Set([
-      ...collectStoredFileIds(effectiveHistory),
-      ...requestedImages.map((item) => item.fileId),
-      ...currentAttachments.map((item) => item.fileId),
-    ]));
-    const validatedFiles = await Promise.all(referencedFileIds.map((fileId) => (
-      findOwnedStoredFile({ userId: user.userId, fileId })
-    )));
-    if (validatedFiles.some((file) => !file)) {
-      return Response.json({ error: "附件不存在或无权访问" }, { status: 400 });
-    }
-    const allowedOwnerId = currentConversationId ? String(currentConversationId) : null;
-    if (validatedFiles.some((file) => (
-      file.ownerType !== "temporary"
-      && !(file.ownerType === "conversation" && allowedOwnerId && String(file.ownerId) === allowedOwnerId)
-    ))) {
-      return Response.json({ error: "附件已被其他内容占用" }, { status: 400 });
-    }
-    if (validatedFiles.some((file) => !modelSupportsStoredFile(modelConfig, file))) {
-      return Response.json({ error: "当前模型不支持这类文件" }, { status: 400 });
-    }
-    await ensureChatMediaDurations(validatedFiles, req.signal);
-    const validatedFileDocumentMap = new Map(validatedFiles.map((file) => [file.fileId, file]));
-    const validatedFileMap = new Map(validatedFiles.map((file) => [file.fileId, serializeStoredFile(file)]));
-    const estimatedInputFiles = [
-      ...collectStoredFileOccurrences(effectiveHistory),
-      ...(!isRegenerateMode ? requestedImages.map((item) => item.fileId) : []),
-      ...(!isRegenerateMode ? currentAttachments.map((item) => item.fileId) : []),
-    ].map((fileId) => validatedFileDocumentMap.get(fileId)).filter(Boolean);
-    const prebuiltHistoryMessages = await buildChatMessagesFromHistory(effectiveHistory, { userId: user.userId, connection, signal: req.signal });
-    const prebuiltDbImageEntries = requestedImages
-      .map((item) => validatedFileMap.get(item.fileId))
-      .filter((file) => file?.category === "image");
-    const prebuiltAttachmentEntries = currentAttachments
-      .map((item) => validatedFileMap.get(item.fileId))
-      .filter((file) => file && ["audio", "video", "document"].includes(file.category));
-    const prebuiltCurrentContent = isRegenerateMode
-      ? null
-      : await buildCurrentUserMessage({
-        prompt,
-        images: prebuiltDbImageEntries,
-        attachments: prebuiltAttachmentEntries,
-        userId: user.userId,
-        connection, signal: req.signal,
-      });
-    if (!isRegenerateMode && prebuiltCurrentContent.length === 0) {
-      return Response.json({ error: "请至少输入内容或上传附件" }, { status: 400 });
-    }
-
-    const systemPrompt = await buildDirectChatSystemPrompt({
-      userSystemPrompt, systemPromptSuffix, enableWebSearch, searchContextSection: "",
-    });
-
-    let chatMessages = [];
-    let newlyBoundFileIds = [];
-    let removedFileIdsAfterRegenerate = [];
-    const rollbackPreparedTurn = async () => {
-      await rollbackConversationTurn({
-        conversationId: currentConversationId,
-        userId: user.userId,
-        createdConversationForRequest,
-        isRegenerateMode,
-        previousMessages,
-        previousUpdatedAt,
-        userMessageId: resolvedUserMessageId,
-        modelMessageId: resolvedModelMessageId,
-        writePermitTime,
-        newlyBoundFileIds,
-      });
-    };
-    try {
-      if (user && !currentConversationId) {
-        const titleSource = isNonEmptyString(prompt) ? prompt : (currentAttachments[0]?.name || (config?.images?.length ? "图片对话" : "New Chat"));
-        const title = titleSource.length > 30 ? `${titleSource.substring(0, 30)}…` : titleSource;
-        const newConv = await Conversation.create({
-          userId: user.userId,
-          title,
-          model,
-          settings: {
-            ...(settings && typeof settings === "object" ? settings : {}),
-            webSearch: { enabled: enableWebSearch },
-          },
-          messages: [],
-        });
-        currentConversationId = newConv._id.toString();
-        currentConversation = newConv.toObject();
-        createdConversationForRequest = true;
-        previousMessages = [];
-        previousUpdatedAt = currentConversation?.updatedAt ? new Date(currentConversation.updatedAt) : new Date();
-        writePermitTime = previousUpdatedAt.getTime();
-      }
-
-      if (isRegenerateMode) {
-        const reboundFiles = await bindStoredFiles({
-          userId: user.userId,
-          fileIds: collectStoredFileIds(sanitizedRegenerateMessages),
-          ownerType: "conversation",
-          ownerId: currentConversationId,
-        });
-        newlyBoundFileIds = reboundFiles
-          .filter((file) => file.ownerType === "temporary")
-          .map((file) => file.fileId);
-        if (reboundFiles.some((file) => !modelSupportsStoredFile(modelConfig, file))) {
-          throw unsupportedAttachmentError();
-        }
-        const nextFileIds = new Set(collectStoredFileIds(sanitizedRegenerateMessages));
-        removedFileIdsAfterRegenerate = collectStoredFileIds(previousMessages)
-          .filter((fileId) => !nextFileIds.has(fileId));
-        const regenerateTime = nextConversationWriteTime(writePermitTime);
-        const conv = await Conversation.findOneAndUpdate(
-          buildConversationWriteCondition(currentConversationId, user.userId, writePermitTime),
-          { $set: { messages: sanitizedRegenerateMessages, model, updatedAt: regenerateTime } },
-          { new: true }
-        ).select("messages updatedAt");
-        if (!conv) {
-          const error = new Error("Not found");
-          error.status = 404;
-          throw error;
-        }
-        writePermitTime = conv.updatedAt?.getTime?.();
-        chatMessages = prebuiltHistoryMessages.slice();
+      await turn.ensureCreated({ title: isNonEmptyString(prompt) ? prompt : (attachments[0]?.name || (config?.images?.length ? '图片对话' : 'New Chat')), model, settings: { ...(settings && typeof settings === 'object' ? settings : {}), webSearch: { enabled: enableWebSearch } } });
+      const bindIds = turn.isRegenerate ? collectStoredFileIds(sanitizedRegen) : [...images, ...attachments].map((i) => i.fileId);
+      if ((await turn.bindFiles(bindIds)).some((f) => !modelSupportsFile(modelConfig, f))) throw httpError('当前模型不支持这类文件');
+      const writeTime = nextWriteTime(turn.writePermitTime);
+      if (turn.isRegenerate) {
+        turn.markRemovedAfterRegenerate(bindIds);
+        await turn.writeUpdate({ $set: { messages: sanitizedRegen, model, updatedAt: writeTime } }, { fallbackTime: writeTime });
       } else {
-        chatMessages = prebuiltHistoryMessages.slice();
-        const requestedIds = [
-          ...requestedImages.map((item) => item.fileId),
-          ...currentAttachments.map((item) => item.fileId),
-        ];
-        const boundFiles = await bindStoredFiles({
-          userId: user.userId,
-          fileIds: requestedIds,
-          ownerType: "conversation",
-          ownerId: currentConversationId,
-        });
-        newlyBoundFileIds = boundFiles
-          .filter((file) => file.ownerType === "temporary")
-          .map((file) => file.fileId);
-        if (boundFiles.some((file) => !modelSupportsStoredFile(modelConfig, file))) {
-          throw unsupportedAttachmentError();
-        }
-        chatMessages.push({ role: "user", content: normalizeOpenAIMessageContentParts(prebuiltCurrentContent) });
-
-        const storedUserParts = [];
-        if (isNonEmptyString(prompt)) storedUserParts.push({ text: prompt });
-        for (const entry of prebuiltDbImageEntries) {
-          storedUserParts.push({ inlineData: { fileId: entry.fileId, mimeType: entry.mimeType, url: entry.url } });
-        }
-        for (const attachment of prebuiltAttachmentEntries) {
-          storedUserParts.push({
-            fileData: {
-              fileId: attachment.fileId, url: attachment.url, name: attachment.name, mimeType: attachment.mimeType,
-              size: attachment.size, extension: attachment.extension, category: attachment.category,
-            },
-          });
-        }
-        const userMsgTime = nextConversationWriteTime(writePermitTime);
-        const updatedConv = await Conversation.findOneAndUpdate(
-          buildConversationWriteCondition(currentConversationId, user.userId, writePermitTime),
-          {
-            $push: { messages: { id: resolvedUserMessageId, role: "user", content: prompt, type: "parts", parts: storedUserParts } },
-            $set: { model, updatedAt: userMsgTime },
-          },
-          { new: true }
-        ).select("updatedAt");
-        if (!updatedConv) {
-          const error = new Error("Not found");
-          error.status = 404;
-          throw error;
-        }
-        writePermitTime = updatedConv.updatedAt?.getTime?.() ?? userMsgTime.getTime();
+        chatMessages.push({ role: 'user', content: normalizeOpenAIMessageContentParts(currentContent) });
+        const parts = [...(isNonEmptyString(prompt) ? [{ text: prompt }] : []), ...dbImages.map((e) => ({ inlineData: { fileId: e.fileId, mimeType: e.mimeType, url: e.url } })), ...dbAttachments.map((a) => ({ fileData: { fileId: a.fileId, url: a.url, name: a.name, mimeType: a.mimeType, size: a.size, extension: a.extension, category: a.category } }))];
+        await turn.writeUpdate({ $push: { messages: { id: turn.userMessageId, role: 'user', content: prompt, type: 'parts', parts } }, $set: { model, updatedAt: writeTime } }, { fallbackTime: writeTime });
       }
-    } catch (preparationError) {
-      try { await rollbackPreparedTurn(); } catch { /* ignore */ }
-      throw preparationError;
-    }
+    } catch (prepError) { await turn.rollback().catch(() => {}); throw prepError; }
 
-    const encoder = new TextEncoder();
-    let clientAborted = req.signal.aborted;
-    const onAbort = () => { clientAborted = true; };
-    req.signal.addEventListener("abort", onAbort, { once: true });
-
-    let paddingSent = false;
-    let heartbeatTimer = null;
-
-    const responseStream = new ReadableStream({
-      async start(controller) {
-        let fullText = "";
-        let fullThought = "";
-        let finalProviderState = null;
-        let finalMessagePersisted = false;
+    return createChatSseResponse(req, turn.id, {
+      immediateHeartbeat: true,
+      async run({ isAborted, sendEvent, sendDone, closeQuietly, failStream, controller }) {
+        let fullText = '';
+        let fullThought = '';
         const citations = [];
-        const toolRecords = [];
-        let sendEvent;
-
-        const rollbackCurrentTurn = async ({ includePersisted = false, preserveCreatedConversation = false } = {}) => {
-          if (finalMessagePersisted && !includePersisted) return false;
-          await rollbackConversationTurn({
-            conversationId: currentConversationId,
-            userId: user.userId,
-            createdConversationForRequest: createdConversationForRequest && !preserveCreatedConversation,
-            isRegenerateMode,
-            previousMessages,
-            previousUpdatedAt,
-            userMessageId: resolvedUserMessageId,
-            modelMessageId: resolvedModelMessageId,
-            writePermitTime,
-            newlyBoundFileIds,
-          });
-        };
-
         try {
-          sendEvent = (payload) => {
-            if (clientAborted) return;
-            const padding = !paddingSent ? SSE_PADDING : "";
-            paddingSent = true;
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}${padding}\n\n`));
-          };
-
-          const resolvePassMaxOutputTokens = ({ inputPayload }) => {
-            const estimatedInputTokens = estimateChatInputTokens({
-              inputPayload,
-              files: estimatedInputFiles,
-            });
-            const outputBudget = Math.min(modelConfig.defaultOutputTokens, modelConfig.contextWindow - estimatedInputTokens);
-            if (outputBudget < MIN_CHAT_OUTPUT_TOKENS) {
-              throw Object.assign(new Error("对话内容超过该模型的上下文长度，请减少附件或开始新对话"), { publicMessage: true });
-            }
-            return outputBudget;
-          };
-
-          const sendHeartbeat = () => {
-            try { if (!clientAborted) controller.enqueue(encoder.encode(`: ping ${Date.now()}\n\n`)); } catch { /* ignore */ }
-          };
-          heartbeatTimer = setInterval(sendHeartbeat, HEARTBEAT_INTERVAL_MS);
-          sendHeartbeat();
-
-          const pushCitations = (items) => {
-            if (pushUniqueCitations(citations, items)) {
-              sendEvent({ type: "citations", citations });
-            }
-          };
-
           const result = await runDirectChat({
-            model,
-            connection,
-            authorizeFile: async id => authorizeDeepSeekFile(id, { userId: user.userId, connection, scopeQuery: await createScopedFileQuery({ userId: user.userId, conversationId: currentConversationId, projectId: currentConversation?.projectId ? String(currentConversation.projectId) : null }) }),
-            messages: chatMessages,
-            system: systemPrompt,
-            webSearchEnabled: enableWebSearch,
-            generateTitle: !chatMessages.some(message => message.role === "assistant"),
-            onNativeTool(event) { sendEvent(nativeToolEvent(event)); },
-            onCitations: pushCitations,
-            onReplace(value) { fullText = value.text; fullThought = ""; citations.length = 0; sendEvent({ type: "replace", ...value }); },
-            signal: req.signal,
-            resolveMaxOutputTokens: resolvePassMaxOutputTokens,
-            onText(delta) {
-              if (!delta || clientAborted) return;
-              fullText += delta;
-              sendEvent({ type: "text", content: delta });
+            model, connection, messages: chatMessages, system: systemPrompt, webSearchEnabled: enableWebSearch, signal: req.signal,
+            generateTitle: !chatMessages.some((m) => m.role === 'assistant'),
+            authorizeFile: async (id) => authorizeDeepSeekFile(id, { userId: auth.userId, connection, scopeQuery: await createScopedFileQuery({ userId: auth.userId, conversationId: turn.id, projectId: turn.conversation?.projectId ? String(turn.conversation.projectId) : null }) }),
+            onNativeTool: (e) => sendEvent(nativeToolEvent(e)),
+            onCitations: (items) => {
+              let changed = false;
+              for (const i of Array.isArray(items) ? items : []) if (i?.url && !citations.some((c) => c.url === i.url)) { citations.push({ url: i.url, title: i.title || i.url }); changed = true; }
+              if (changed) sendEvent({ type: 'citations', citations });
             },
-            onThought(delta) {
-              if (!delta || clientAborted) return;
-              fullThought += delta;
-              sendEvent({ type: "thought", content: delta });
+            onReplace: (v) => { fullText = v.text; fullThought = ''; citations.length = 0; sendEvent({ type: 'replace', ...v }); },
+            resolveMaxOutputTokens: ({ inputPayload }) => {
+              const budget = Math.min(modelConfig.defaultOutputTokens, modelConfig.contextWindow - estimateChatInputTokens({ inputPayload, files: estimatedInputFiles }));
+              if (budget < MIN_CHAT_OUTPUT_TOKENS) throw httpError('对话内容超过该模型的上下文长度，请减少附件或开始新对话', 400, { publicMessage: true });
+              return budget;
             },
-
+            onText: (d) => { if (d && !isAborted()) { fullText += d; sendEvent({ type: 'text', content: d }); } },
+            onThought: (d) => { if (d && !isAborted()) { fullThought += d; sendEvent({ type: 'thought', content: d }); } },
           });
-          if (result.title) {
-            await Conversation.updateOne({ _id: currentConversationId, userId: user.userId, title: currentConversation.title }, { $set: { title: result.title.slice(0, 200) } });
-            sendEvent({ type: "conversation_title", title: result.title });
-          }
-          finalProviderState = result.providerState || null;
-
-          if (clientAborted) {
-            await rollbackCurrentTurn();
-            try { controller.close(); } catch { /* ignore */ }
-            return;
-          }
-
-          fullText = fullText.trim();
-          fullThought = fullThought.trim();
-
-          if (user && currentConversationId) {
-            if (clientAborted) {
-              await rollbackCurrentTurn();
-              try { controller.close(); } catch { /* ignore */ }
-              return;
-            }
-            const providerState = finalProviderState || undefined;
-            const modelMessage = {
-              id: resolvedModelMessageId,
-              role: "model",
-              model,
-              content: fullText,
-              thought: fullThought,
-              type: "text",
-              parts: [{ text: fullText }],
-              ...(toolRecords.length > 0 ? { tools: toolRecords } : {}),
-              ...(citations.length > 0 ? { citations } : {}),
-              ...(providerState ? { providerState } : {}),
-            };
-            const persistedConversation = await Conversation.findOneAndUpdate(
-              buildConversationWriteCondition(currentConversationId, user.userId, writePermitTime),
-              {
-                $push: { messages: modelMessage },
-                $set: { updatedAt: nextConversationWriteTime(writePermitTime) },
-              },
-              { new: true }
-            ).select("updatedAt");
-            if (!persistedConversation) {
-              const conflictError = new Error(CONVERSATION_WRITE_CONFLICT_ERROR);
-              conflictError.status = 409;
-              throw conflictError;
-            }
-            finalMessagePersisted = true;
-            writePermitTime = persistedConversation.updatedAt?.getTime?.() ?? Date.now();
-            if (clientAborted) {
-              await rollbackCurrentTurn({ includePersisted: true });
-              try { controller.close(); } catch { /* ignore */ }
-              return;
-            }
-          }
-          if (clientAborted) {
-            await rollbackCurrentTurn({ includePersisted: true });
-            try { controller.close(); } catch { /* ignore */ }
-            return;
-          }
-          if (removedFileIdsAfterRegenerate.length > 0) {
-            await deleteStoredFilesByIds({
-              userId: user.userId,
-              fileIds: removedFileIdsAfterRegenerate,
-              ownerType: "conversation",
-              ownerId: currentConversationId,
-            });
-          }
-          if (!clientAborted) {
-            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-          }
+          if (result.title) { await Conversation.updateOne({ _id: turn.id, userId: auth.userId, title: turn.conversation.title }, { $set: { title: result.title.slice(0, 200) } }); sendEvent({ type: 'conversation_title', title: result.title }); }
+          if (isAborted()) { await turn.rollback(); closeQuietly(); return; }
+          const trimmedText = fullText.trim();
+          await turn.persistAndCleanup({ id: turn.modelMessageId, role: 'model', model, content: trimmedText, thought: fullThought.trim(), type: 'text', parts: [{ text: trimmedText }], ...(citations.length ? { citations } : {}), ...(result.providerState ? { providerState: result.providerState } : {}) });
+          if (isAborted()) { await turn.rollback({ includePersisted: true }); closeQuietly(); return; }
+          await turn.cleanupRemovedFiles();
+          sendDone();
           controller.close();
         } catch (err) {
           const error = normalizeProviderError(err);
-          if (clientAborted) {
-            try { await rollbackCurrentTurn({ includePersisted: true }); } catch { /* ignore */ }
-            try { controller.close(); } catch { /* ignore */ }
-            return;
-          }
-          try { await rollbackCurrentTurn(); } catch { /* ignore */ }
-          try {
-            const message = error?.publicMessage === true
-              || (Number.isInteger(error?.status) && error.status >= 400 && error.status < 500)
-              ? error.message
-              : "发送消息失败";
-            const errorPayload = JSON.stringify({
-              type: "stream_error",
-              message,
-              messagePersisted: finalMessagePersisted,
-            });
-            const padding = !paddingSent ? SSE_PADDING : "";
-            paddingSent = true;
-            controller.enqueue(encoder.encode(`data: ${errorPayload}${padding}\n\n`));
-            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-            controller.close();
-          } catch {
-            controller.error(error);
-          }
-        } finally {
-          if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
-          req.signal.removeEventListener("abort", onAbort);
+          if (isAborted()) { await turn.rollback({ includePersisted: true }).catch(() => {}); closeQuietly(); return; }
+          await turn.rollback().catch(() => {});
+          const message = error?.publicMessage === true || (Number.isInteger(error?.status) && error.status >= 400 && error.status < 500) ? error.message : '发送消息失败';
+          failStream({ type: 'stream_error', message, messagePersisted: turn.persisted }, error);
         }
       },
     });
-
-    const headers = {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    };
-    if (currentConversationId) {
-      headers["X-Conversation-Id"] = currentConversationId;
-    }
-    return new Response(responseStream, { headers });
   } catch (error) {
-    console.error("[Chat] handle chat request:", error);
-    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599
-      ? error.status
-      : 500;
-    if (status === 401) {
-      return Response.json({ error: "模型服务认证失败，请检查接口配置" }, { status: 500 });
-    }
-    const message = status < 500 || error?.publicMessage ? error.message : "发送消息失败";
-    return Response.json({ error: message }, { status });
+    console.error('[Chat] handle chat request:', error);
+    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
+    return status === 401 ? jsonError('模型服务认证失败，请检查接口配置', 500) : jsonError(status < 500 || error?.publicMessage ? error.message : '发送消息失败', status);
   }
-}
-
-export const POST = localizedRoute(POSTHandler);
+});

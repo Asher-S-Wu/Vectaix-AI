@@ -1,23 +1,10 @@
-import { localizedRoute } from '@/lib/server/localizedRoute';
-import { generateImage } from "@/lib/media/server/operations/image";
-import { parseJsonRequest } from "@/lib/server/api/routeHelpers";
-import { getAuthPayload } from "@/lib/auth";
+import { generateImage } from '@/lib/media/server/operations/image';
+import { parseJsonRequest } from '@/lib/server/api/routeHelpers';
+import { mediaPost } from '@/app/api/_helpers';
 
-import dbConnect from "@/lib/db";
-
-async function POSTHandler(request) {
-  try {
-    const user = await getAuthPayload(request);
-    if (!user) return Response.json({ success: false, message: "未登录" }, { status: 401 });
-    await dbConnect();
-    const parsed = await parseJsonRequest(request, "请求内容格式错误", 262144);
-    if (!parsed.ok) return parsed.response;
-    const body = parsed.body;
-    const result = await generateImage({ userId: String(user.userId), body, signal: request.signal });
-    return Response.json(result.data, { status: result.status });
-  } catch {
-    return Response.json({ success: false, message: "图片生成失败" }, { status: 500 });
-  }
-}
-
-export const POST = localizedRoute(POSTHandler);
+export const POST = mediaPost('图片生成失败', async (userId, request) => {
+  const parsed = await parseJsonRequest(request, '请求内容格式错误', 262144);
+  if (!parsed.ok) return parsed.response;
+  const { data, status } = await generateImage({ userId, body: parsed.body, signal: request.signal });
+  return Response.json(data, { status });
+});

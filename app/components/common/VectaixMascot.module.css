@@ -1,46 +1,19 @@
-.mascot {
-  --look-x: 0;
-  --look-y: 0;
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.mascot[data-tone=sun] {
-  --mascot-body: var(--mascot-sun);
-  --mascot-eye: var(--mascot-sun-eye);
-}
-
+.mascot { --look-x: 0; --look-y: 0; display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mascot[data-tone=sun] { --mascot-body: var(--mascot-sun); --mascot-eye: var(--mascot-sun-eye); }
 .mascot:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 .art, .art > svg { display: block; }
 .art > svg { overflow: visible; }
-
 .body, .lid { fill: var(--mascot-body); transition: fill .35s ease; }
 .eye { fill: var(--mascot-eye); transition: fill .35s ease; }
-
-/* The face stands on the bottom edge of its box, so squashes and tilts pivot there. */
 .ground { transform-box: view-box; transform-origin: 40px 73px; }
 .press { transition: transform .14s ease-out; }
 .mascot:active .press { transform: scale(1.06, .92); }
-.look {
-  transform: translate(calc(var(--look-x) * 1px), calc(var(--look-y) * 1px));
-  transition: transform .2s cubic-bezier(.2, .8, .2, 1);
-}
+.look { transform: translate(calc(var(--look-x) * 1px), calc(var(--look-y) * 1px)); transition: transform .2s cubic-bezier(.2, .8, .2, 1); }
 .gaze { transform-box: view-box; transform-origin: 40px 37px; }
 .blink { transform-box: view-box; }
 
 @media (prefers-reduced-motion: no-preference) {
   .blink { animation: blink 6.8s ease-in-out infinite; }
-
   .mascot[data-idle=float] .idle { animation: float 5.2s ease-in-out infinite; }
   .mascot[data-idle=sway] .idle { animation: sway 5.6s ease-in-out infinite; }
   .mascot[data-idle=nod] .idle { animation: nod 5.4s ease-in-out infinite; }
@@ -52,16 +25,13 @@
   .mascot[data-idle=tinker] .idle { animation: tinker 5s ease-in-out infinite; }
   .mascot[data-idle=type] .idle { animation: type 3.2s ease-in-out infinite; }
   .mascot[data-idle=think] .idle { animation: think 4.2s ease-in-out infinite; }
-
   .mascot[data-gaze=scan] .gaze { animation: scan 5.6s ease-in-out infinite; }
   .mascot[data-gaze=read] .gaze { animation: read 3.6s ease-in-out infinite; }
-  .mascot[data-gaze=glance] .gaze { animation: glance 5.4s ease-in-out infinite; }
   .mascot[data-gaze=dart] .gaze { animation: dart 4.4s ease-in-out infinite; }
   .mascot[data-gaze=ponder] .gaze { animation: ponder 4.2s ease-in-out infinite; }
 }
 
 @keyframes blink { 0%, 40%, 44%, 74%, 78%, 100% { transform: scaleY(1); } 42%, 76% { transform: scaleY(.08); } }
-
 @keyframes float { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-2.5px) scale(.985, 1.02); } }
 @keyframes sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
 @keyframes nod { 0%, 52%, 100% { transform: translateY(0) scale(1); } 62% { transform: translateY(1.5px) scale(1.035, .955); } 72% { transform: translateY(-.5px) scale(.995, 1.01); } 82% { transform: translateY(1px) scale(1.02, .975); } }
@@ -73,9 +43,7 @@
 @keyframes tinker { 0%, 58%, 100% { transform: rotate(0deg); } 18% { transform: rotate(-9deg); } 38% { transform: rotate(7deg); } }
 @keyframes type { 0%, 18%, 82%, 100% { transform: translateY(0) scale(1); } 28%, 48%, 68% { transform: translateY(1px) scale(1.02, .975); } 38%, 58% { transform: translateY(0) scale(1); } }
 @keyframes think { 0%, 100% { transform: rotate(-5deg); } 50% { transform: translateY(-1px) rotate(5deg); } }
-
 @keyframes scan { 0%, 8%, 100% { transform: translateX(-3.5px); } 46%, 58% { transform: translateX(3.5px); } }
 @keyframes read { 0% { transform: translate(-3px, 0); } 62% { transform: translate(3px, 0); } 72%, 100% { transform: translate(-3px, 0); } }
-@keyframes glance { 0%, 54%, 100% { transform: translate(0, 0); } 64%, 86% { transform: translate(-4px, 3px); } }
 @keyframes dart { 0%, 34% { transform: translateX(-4px); } 46%, 84% { transform: translateX(4px); } 96%, 100% { transform: translateX(-4px); } }
 @keyframes ponder { 0%, 100% { transform: translate(0, 0); } 30% { transform: translate(-4.5px, .5px); } 55% { transform: translate(-2px, 2.5px); } 80% { transform: translate(1px, .5px); } }

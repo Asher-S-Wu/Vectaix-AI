@@ -1,3 +1,2 @@
-import mongoose from 'mongoose';
-const schema=new mongoose.Schema({userId:{type:mongoose.Schema.Types.ObjectId,required:true,unique:true},storageState:{type:mongoose.Schema.Types.Mixed,select:false},savedAt:Date},{timestamps:true});
-export default mongoose.models.BrowserSession || mongoose.model('BrowserSession',schema);
+import { defineModel, ObjectId, Mixed, ts } from "./_define.js";
+export default defineModel("BrowserSession", { userId: { type: ObjectId, required: true, unique: true }, storageState: { type: Mixed, select: false }, savedAt: Date }, ts);

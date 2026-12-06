@@ -1,6 +1,4 @@
-import { localizedRoute } from '@/lib/server/localizedRoute';
-import { workbenchRoute } from '@/lib/server/workbench/apiHelpers';
 import { deleteBackup } from '@/lib/server/backups/service';
-function DELETEHandler(req, { params }) { return workbenchRoute(req, async userId => { await deleteBackup(userId, (await params).id); return Response.json({ ok: true }); }); }
+import { wb } from '@/app/api/_helpers';
 
-export const DELETE = localizedRoute(DELETEHandler);
+export const DELETE = wb(async (userId, _req, ctx) => { await deleteBackup(userId, (await ctx.params).id); return Response.json({ ok: true }); });

@@ -1,50 +1,13 @@
-import mongoose from 'mongoose';
-
+import mongoose from "mongoose";
+import { defineModel, Mixed, refId, reqStr } from "./_define.js";
 const MessageSchema = new mongoose.Schema({
-  id: { type: String },
-  role: { type: String, required: true },
-  content: { type: String, default: '' },
-  taskId: { type: mongoose.Schema.Types.ObjectId, ref: "WorkbenchTask" },
-  taskStatus: String,
-  artifacts: { type: [mongoose.Schema.Types.Mixed] },
-  thought: { type: String },
-  thinkingTimeline: { type: [mongoose.Schema.Types.Mixed] },
-  citations: { type: [mongoose.Schema.Types.Mixed] },
-  tools: { type: [mongoose.Schema.Types.Mixed] },
-  providerState: { type: mongoose.Schema.Types.Mixed },
-  type: { type: String, default: 'text', enum: ['text', 'parts', 'error'] },
-  parts: { type: [mongoose.Schema.Types.Mixed] },
-  createdAt: { type: Date, default: Date.now }
+  id: String, role: reqStr(), content: { type: String, default: "" }, taskId: refId("WorkbenchTask"), taskStatus: String,
+  artifacts: [Mixed], thought: String, thinkingTimeline: [Mixed], citations: [Mixed], tools: [Mixed], providerState: Mixed,
+  type: { type: String, default: "text", enum: ["text", "parts", "error"] }, parts: [Mixed], createdAt: { type: Date, default: Date.now },
 });
-
-const ConversationSchema = new mongoose.Schema({
-  userId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true,
-  },
-  title: {
-    type: String,
-    default: 'New Chat',
-  },
-  projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'WorkspaceProject', default: null, index: true },
-  model: {
-    type: String,
-    default: null,
-  },
-  settings: {
-    webSearch: { type: mongoose.Schema.Types.Mixed, default: null },
-  },
-  pinned: {
-    type: Boolean,
-    default: false,
-  },
-  activeTaskId: { type: mongoose.Schema.Types.ObjectId, ref: "WorkbenchTask", default: null },
-  messages: [MessageSchema],
-  updatedAt: {
-    type: Date,
-    default: Date.now,
-  },
+export default defineModel("Conversation", {
+  userId: refId("User", { required: true }), title: { type: String, default: "New Chat" },
+  projectId: refId("WorkspaceProject", { default: null, index: true }), model: { type: String, default: null },
+  settings: { webSearch: { type: Mixed, default: null } }, pinned: { type: Boolean, default: false },
+  activeTaskId: refId("WorkbenchTask", { default: null }), messages: [MessageSchema], updatedAt: { type: Date, default: Date.now },
 });
-
-export default mongoose.models.Conversation || mongoose.model('Conversation', ConversationSchema);

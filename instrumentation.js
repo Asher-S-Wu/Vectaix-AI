@@ -1,134 +1,35 @@
-const CLEANUP_INTERVAL_MS = 15 * 60 * 1000;
-const IDENTITY_MAINTENANCE_INTERVAL_MS = 60 * 1000;
+const safeError = (e) => ({ errorType: /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(e?.name || "") ? e.name : "Error", code: /^[A-Z][A-Z0-9_]{0,63}$/.test(e?.code || "") ? e.code : "INTERNAL_ERROR" });
 
-function safeErrorDetails(error) {
-  const errorType = /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(error?.name || "")
-    ? error.name
-    : "Error";
-  const code = /^[A-Z][A-Z0-9_]{0,63}$/.test(error?.code || "")
-    ? error.code
-    : "INTERNAL_ERROR";
-  return { errorType, code };
-}
-
-function reportLegacyCleanupState(result) {
-  if (!result || result.complete) return;
-  console.warn("[Legacy Identity] cleanup pending", {
-    pendingUsers: result.pendingUsers,
-    activeUsers: result.activeUsers,
-    deferredUsers: result.deferredUsers,
-    deferredErrorCodes: result.deferredErrorCodes,
-  });
+function scheduleLoop(intervalMs, label, fn, runImmediately = false) {
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try { await fn(); } catch (e) { console.error(label, safeError(e)); } finally { running = false; }
+  };
+  if (runImmediately) setTimeout(tick, 0).unref?.();
+  setInterval(tick, intervalMs).unref?.();
 }
 
 export async function register() {
-  if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  if (globalThis.__vectaixStorageCleanupStarted) return;
+  if (process.env.NEXT_RUNTIME !== "nodejs" || globalThis.__vectaixStorageCleanupStarted) return;
   globalThis.__vectaixStorageCleanupStarted = true;
-
   try {
-    // 先只加载无自动建索引副作用的管理员校验依赖，再打开其他模型。
-    const [
-      { default: dbConnect },
-      { verifyConfiguredAdminAccounts },
-    ] = await Promise.all([
-      import("@/lib/db"),
-      import("@/lib/admin"),
-    ]);
+    const [{ default: dbConnect }, { verifyConfiguredAdminAccounts }] = await Promise.all([import("@/lib/db"), import("@/lib/admin")]);
     await dbConnect();
     await verifyConfiguredAdminAccounts();
-
-    const [
-      {
-        cleanupExpiredTemporaryFiles,
-        cleanupOrphanedStorageFiles,
-        ensureStorageReady,
-      },
-      { removeLegacyGuestData },
-      { ensureUserIndexes },
-      { ensureSessionIndexes },
-    ] = await Promise.all([
-      import("@/lib/server/storage/service"),
-      import("@/lib/server/users/legacyIdentityCleanup"),
-      import("@/models/User"),
-      import("@/models/Session"),
+    const [storage, { ensureUserIndexes }, { ensureSessionIndexes }, mig, { migrateGlobalSkills }, { startWorkbenchRunner }, backups] = await Promise.all([
+      import("@/lib/server/storage/service"), import("@/models/User"), import("@/models/Session"),
+      import("@/lib/server/settings/migration"), import("@/lib/server/skills/service"), import("@/lib/server/workbench/runner"), import("@/lib/server/backups/service"),
     ]);
-    const legacyCleanup = await removeLegacyGuestData();
-    reportLegacyCleanupState(legacyCleanup);
-    if (legacyCleanup.complete) await ensureUserIndexes();
-    await ensureSessionIndexes();
-    await ensureStorageReady();
-    await Promise.all([
-      cleanupExpiredTemporaryFiles(),
-      cleanupOrphanedStorageFiles(),
-    ]);
-
-    const { migrateUserCapabilities, migrateServiceCredentials, migrateApplicationBrand } = await import("@/lib/server/settings/migration");
-    await migrateServiceCredentials();
-    await migrateUserCapabilities();
-    await migrateApplicationBrand();
-    const { migrateGlobalSkills } = await import('@/lib/server/skills/service');
-    await migrateGlobalSkills();
-
-    const { startWorkbenchRunner } = await import("@/lib/server/workbench/runner");
-    await startWorkbenchRunner();
-
-    const { recoverInterruptedBackups, runDueBackups } = await import("@/lib/server/backups/service");
-    await recoverInterruptedBackups();
-    let backupRunning = false;
-    const runBackups = async () => {
-      if (backupRunning) return;
-      backupRunning = true;
-      try { await runDueBackups(); }
-      catch (error) { console.error("[Backups] scheduled backup failed:", safeErrorDetails(error)); }
-      finally { backupRunning = false; }
-    };
-    const initialBackupTimer = setTimeout(runBackups, 0);
-    initialBackupTimer.unref?.();
-    const backupTimer = setInterval(runBackups, 60 * 1000);
-    backupTimer.unref?.();
-
-    let cleanupRunning = false;
-    const cleanup = async () => {
-      if (cleanupRunning) return;
-      cleanupRunning = true;
-      try {
-        await dbConnect();
-        await ensureStorageReady();
-        await Promise.all([
-          cleanupExpiredTemporaryFiles(),
-          cleanupOrphanedStorageFiles(),
-        ]);
-      } catch (error) {
-        console.error("[Storage] scheduled cleanup:", safeErrorDetails(error));
-      } finally {
-        cleanupRunning = false;
-      }
-    };
-    const timer = setInterval(cleanup, CLEANUP_INTERVAL_MS);
-    timer.unref?.();
-
-    let identityMaintenanceRunning = false;
-    const maintainIdentity = async () => {
-      if (identityMaintenanceRunning) return;
-      identityMaintenanceRunning = true;
-      try {
-        const legacyCleanup = await removeLegacyGuestData();
-        reportLegacyCleanupState(legacyCleanup);
-        if (legacyCleanup.complete) {
-          await ensureUserIndexes();
-          await ensureSessionIndexes();
-        }
-      } catch (error) {
-        console.error("[Identity] scheduled maintenance:", safeErrorDetails(error));
-      } finally {
-        identityMaintenanceRunning = false;
-      }
-    };
-    const identityTimer = setInterval(maintainIdentity, IDENTITY_MAINTENANCE_INTERVAL_MS);
-    identityTimer.unref?.();
-  } catch (error) {
-    delete globalThis.__vectaixStorageCleanupStarted;
-    throw error;
-  }
+    await ensureUserIndexes(); await ensureSessionIndexes(); await storage.ensureStorageReady();
+    await Promise.all([storage.cleanupExpiredTemporaryFiles(), storage.cleanupOrphanedStorageFiles()]);
+    await mig.migrateServiceCredentials(); await mig.migrateUserCapabilities(); await mig.migrateApplicationBrand();
+    await migrateGlobalSkills(); await startWorkbenchRunner(); await backups.recoverInterruptedBackups();
+    scheduleLoop(60_000, "[Backups] scheduled backup failed:", backups.runDueBackups, true);
+    scheduleLoop(15 * 60_000, "[Storage] scheduled cleanup:", async () => {
+      await dbConnect(); await storage.ensureStorageReady();
+      await Promise.all([storage.cleanupExpiredTemporaryFiles(), storage.cleanupOrphanedStorageFiles()]);
+    });
+  } catch (e) { delete globalThis.__vectaixStorageCleanupStarted; throw e; }
 }

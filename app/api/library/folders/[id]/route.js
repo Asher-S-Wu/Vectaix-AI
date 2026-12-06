@@ -1,8 +1,6 @@
-import { localizedRoute } from '@/lib/server/localizedRoute';
-import { workbenchRoute, readBody } from '@/lib/server/workbench/apiHelpers';
+import { readBody } from '@/lib/server/workbench/apiHelpers';
 import { updateFolder, deleteFolder } from '@/lib/server/files/service';
-function PATCHHandler(req, { params }) { return workbenchRoute(req, async userId => Response.json({ folder: await updateFolder(userId, (await params).id, await readBody(req)) })); }
-function DELETEHandler(req, { params }) { return workbenchRoute(req, async userId => { await deleteFolder(userId, (await params).id); return Response.json({ ok: true }); }); }
+import { wb } from '@/app/api/_helpers';
 
-export const PATCH = localizedRoute(PATCHHandler);
-export const DELETE = localizedRoute(DELETEHandler);
+export const PATCH = wb(async (userId, req, ctx) => Response.json({ folder: await updateFolder(userId, (await ctx.params).id, await readBody(req)) }));
+export const DELETE = wb(async (userId, _req, ctx) => { await deleteFolder(userId, (await ctx.params).id); return Response.json({ ok: true }); });

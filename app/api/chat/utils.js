@@ -1,282 +1,85 @@
 import { normalizeFileId } from '@/lib/shared/fileIds';
+import { httpError } from '@/app/api/_helpers';
 
-let _holidayCache = { date: '', holiday: null, festival: null };
+const LIMITS = { messages: 500, chars: 1_048_576, parts: 20, id: 128, total: 8_388_608 };
+const FILE_LIMITS = [['name', 200], ['mimeType', 128], ['extension', 32], ['category', 32]];
+const DAY_TYPES = { 0: '工作日', 1: '周末', 2: '节日', 3: '调休' };
+const WEEK_DAYS = { 1: '周一', 2: '周二', 3: '周三', 4: '周四', 5: '周五', 6: '周六', 7: '周日' };
+let holidayCache = { date: '', holiday: null, festival: null };
 
-function getTodayDateString() {
-    const formatter = new Intl.DateTimeFormat('zh-CN', {
-        timeZone: 'Asia/Shanghai',
-        year: 'numeric', month: '2-digit', day: '2-digit',
-    });
-    const parts = formatter.formatToParts(new Date());
-    const map = {};
-    for (const p of parts) map[p.type] = p.value;
-    return `${map.year}-${map.month}-${map.day}`;
-}
+export const isNonEmptyString = (value) => typeof value === 'string' && value.trim().length > 0;
+export const generateMessageId = () => `msg_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
-async function fetchHolidayInfo(dateStr) {
-    try {
-        const res = await fetch(`https://timor.tech/api/holiday/info/${dateStr}`, {
-            signal: AbortSignal.timeout(3000),
-        });
-        if (!res.ok) return null;
-        const data = await res.json();
-        if (data?.code !== 0) return null;
-        return data;
-    } catch {
-        return null;
-    }
-}
-
-async function fetchFestivalInfo(dateStr) {
-    try {
-        const res = await fetch(`https://festival.wifilu.com/festival.php?format=json&date=${dateStr}`, {
-            signal: AbortSignal.timeout(3000),
-        });
-        if (!res.ok) return null;
-        return await res.json();
-    } catch {
-        return null;
-    }
-}
-
-async function getHolidayAndFestival(date) {
-    if (_holidayCache.date === date) {
-        return { holiday: _holidayCache.holiday, festival: _holidayCache.festival };
-    }
-    const [holiday, festival] = await Promise.all([
-        fetchHolidayInfo(date),
-        fetchFestivalInfo(date),
-    ]);
-    _holidayCache = { date, holiday, festival };
-    return { holiday, festival };
-}
-
-function buildHolidayText(holiday, festival) {
-    const lines = [];
-
-    if (holiday) {
-        const typeMap = { 0: '工作日', 1: '周末', 2: '节日', 3: '调休' };
-        const t = holiday.type;
-        if (t) {
-            const weekMap = { 1: '周一', 2: '周二', 3: '周三', 4: '周四', 5: '周五', 6: '周六', 7: '周日' };
-            lines.push(`今日类型：${typeMap[t.type] ?? '未知'}（${weekMap[t.week] ?? t.name ?? ''}）`);
-        }
-        const h = holiday.holiday;
-        if (h) {
-            if (h.holiday) {
-                lines.push(`今日是法定节假日「${h.name}」（${h.wage}倍工资）`);
-            } else {
-                lines.push(`今日是「${h.name}」（调休，${h.target ? `为${h.target}补班` : '补班日'}）`);
-            }
-        }
-    }
-
-    if (festival) {
-        if (festival.lunar_year && festival.lunar_month && festival.lunar_day) {
-            lines.push(`农历：${festival.lunar_year}年${festival.lunar_month}${festival.lunar_day}`);
-        }
-        if (festival.solar_term) {
-            lines.push(`节气：${festival.solar_term}`);
-        }
-        if (festival.festival) {
-            lines.push(`节日：${festival.festival}`);
-        }
-    }
-
-    return lines.length > 0 ? lines.join('；') : '';
-}
-
-const MAX_STORED_MESSAGES = 500;
-const MAX_STORED_MESSAGE_CHARS = 1_048_576;
-const MAX_STORED_PART_TEXT_CHARS = 1_048_576;
-const MAX_STORED_PARTS_PER_MESSAGE = 20;
-const MAX_STORED_MESSAGE_ID_CHARS = 128;
-const MAX_STORED_TOTAL_TEXT_CHARS = 8_388_608;
-
-function createValidationError(message) {
-    const err = new Error(message);
-    err.status = 400;
-    return err;
-}
-
-export function isNonEmptyString(value) {
-    return typeof value === 'string' && value.trim().length > 0;
-}
-
-export function generateMessageId() {
-    const rand = Math.random().toString(36).slice(2, 10);
-    return `msg_${Date.now()}_${rand}`;
+function normalizePart(part) {
+  if (!part || typeof part !== 'object') return null;
+  const out = {};
+  if (isNonEmptyString(part.text)) out.text = part.text;
+  if (part.thought === true) out.thought = true;
+  const inline = part.inlineData;
+  const inlineId = inline && typeof inline === 'object' ? normalizeFileId(inline.fileId) : null;
+  if (inlineId && isNonEmptyString(inline.url)) {
+    out.inlineData = {
+      fileId: inlineId, url: inline.url, mimeType: isNonEmptyString(inline.mimeType) ? inline.mimeType : 'image/jpeg',
+      ...(isNonEmptyString(inline.name) ? { name: inline.name } : {}),
+      ...(Number.isSafeInteger(inline.size) && inline.size > 0 ? { size: inline.size } : {}),
+    };
+  }
+  const file = part.fileData;
+  const fileId = file && typeof file === 'object' ? normalizeFileId(file.fileId) : null;
+  const size = file ? Number(file.size) : NaN;
+  if (fileId && [file.url, file.name, file.mimeType, file.extension, file.category].every(isNonEmptyString) && Number.isFinite(size) && size >= 0) {
+    out.fileData = { fileId, url: file.url, name: file.name, mimeType: file.mimeType, size, extension: file.extension, category: file.category };
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 export function getStoredPartsFromMessage(msg) {
-    if (!msg || typeof msg !== 'object') return null;
-
-    if (Array.isArray(msg.parts) && msg.parts.length > 0) {
-        const normalizedParts = msg.parts
-            .filter((part) => part && typeof part === 'object')
-            .map((part) => {
-                const out = {};
-                if (isNonEmptyString(part.text)) out.text = part.text;
-                if (part.thought === true) out.thought = true;
-                if (part?.inlineData && typeof part.inlineData === 'object') {
-                    const fileId = normalizeFileId(part.inlineData.fileId);
-                    const url = part.inlineData.url;
-                    const mimeType = part.inlineData.mimeType;
-                    if (fileId && isNonEmptyString(url)) {
-                        out.inlineData = {
-                            fileId,
-                            url,
-                            mimeType: isNonEmptyString(mimeType) ? mimeType : 'image/jpeg',
-                            ...(isNonEmptyString(part.inlineData.name) ? { name: part.inlineData.name } : {}),
-                            ...(Number.isSafeInteger(part.inlineData.size) && part.inlineData.size > 0 ? { size: part.inlineData.size } : {}),
-                        };
-                    }
-                }
-                if (part?.fileData && typeof part.fileData === 'object') {
-                    const fileId = normalizeFileId(part.fileData.fileId);
-                    const url = part.fileData.url;
-                    const name = part.fileData.name;
-                    const mimeType = part.fileData.mimeType;
-                    const extension = part.fileData.extension;
-                    const category = part.fileData.category;
-                    const size = Number(part.fileData.size);
-                    if (fileId && isNonEmptyString(url) && isNonEmptyString(name) && isNonEmptyString(mimeType) && isNonEmptyString(extension) && isNonEmptyString(category) && Number.isFinite(size) && size >= 0) {
-                        out.fileData = {
-                            fileId,
-                            url,
-                            name,
-                            mimeType,
-                            size,
-                            extension,
-                            category,
-                        };
-                    }
-                }
-                return out;
-            })
-            .filter((part) => Object.keys(part).length > 0);
-        if (normalizedParts.length > 0) return normalizedParts;
-    }
-
-    const fallbackParts = [];
-    if (isNonEmptyString(msg.content)) {
-        fallbackParts.push({ text: msg.content });
-    }
-
-    return fallbackParts.length > 0 ? fallbackParts : null;
-}
-
-function sanitizeStoredMessage(msg) {
-    if (!msg || typeof msg !== 'object') return null;
-    if (msg.role !== 'user' && msg.role !== 'model') return null;
-    const normalizedParts = getStoredPartsFromMessage(msg);
-    if (!normalizedParts || normalizedParts.length === 0) return null;
-    const out = {
-        role: msg.role,
-        content: typeof msg.content === 'string' ? msg.content : '',
-        type: typeof msg.type === 'string' ? msg.type : 'parts',
-    };
-    if (isNonEmptyString(msg.id) && msg.id.length <= MAX_STORED_MESSAGE_ID_CHARS) out.id = msg.id;
-    if (isNonEmptyString(msg.thought)) out.thought = msg.thought;
-    if (Array.isArray(msg.citations) && msg.citations.length > 0) out.citations = msg.citations;
-    if (Array.isArray(msg.tools) && msg.tools.length > 0) out.tools = msg.tools;
-    if (Array.isArray(msg.thinkingTimeline) && msg.thinkingTimeline.length > 0) out.thinkingTimeline = msg.thinkingTimeline;
-    if (msg.providerState && typeof msg.providerState === 'object') out.providerState = msg.providerState;
-    out.parts = normalizedParts;
-    return out;
+  if (!msg || typeof msg !== 'object') return null;
+  const normalized = Array.isArray(msg.parts) ? msg.parts.map(normalizePart).filter(Boolean) : [];
+  return normalized.length ? normalized : (isNonEmptyString(msg.content) ? [{ text: msg.content }] : null);
 }
 
 export function sanitizeStoredMessagesStrict(messages) {
-    if (!Array.isArray(messages)) {
-        throw createValidationError("messages must be an array");
-    }
-    if (messages.length > MAX_STORED_MESSAGES) {
-        throw createValidationError(`messages too many (max ${MAX_STORED_MESSAGES})`);
-    }
-
-    let totalTextChars = 0;
-    const sanitized = [];
-
-    for (let i = 0; i < messages.length; i++) {
-        const msg = messages[i];
-        const normalized = sanitizeStoredMessage(msg);
-        if (!normalized) {
-            throw createValidationError(`messages[${i}] invalid`);
-        }
-
-        if (normalized.content.length > MAX_STORED_MESSAGE_CHARS) {
-            throw createValidationError(`messages[${i}].content too long`);
-        }
-
-        if (normalized.thought && normalized.thought.length > MAX_STORED_MESSAGE_CHARS) {
-            throw createValidationError(`messages[${i}].thought too long`);
-        }
-
-        if (normalized.parts.length > MAX_STORED_PARTS_PER_MESSAGE) {
-            throw createValidationError(`messages[${i}].parts too many`);
-        }
-
-        for (let pi = 0; pi < normalized.parts.length; pi++) {
-            const part = normalized.parts[pi];
-            if (typeof part?.text === "string") {
-                if (part.text.length > MAX_STORED_PART_TEXT_CHARS) {
-                    throw createValidationError(`messages[${i}].parts[${pi}].text too long`);
-                }
-                totalTextChars += part.text.length;
-            }
-
-            if (part?.inlineData?.url) {
-                if (!normalizeFileId(part.inlineData.fileId)) {
-                    throw createValidationError(`messages[${i}].parts[${pi}].image invalid`);
-                }
-            }
-            if (part?.fileData?.url) {
-                if (!normalizeFileId(part.fileData.fileId)) {
-                    throw createValidationError(`messages[${i}].parts[${pi}].file invalid`);
-                }
-                if (!isNonEmptyString(part.fileData.name) || part.fileData.name.length > 200) {
-                    throw createValidationError(`messages[${i}].parts[${pi}].file name invalid`);
-                }
-                if (!isNonEmptyString(part.fileData.mimeType) || part.fileData.mimeType.length > 128) {
-                    throw createValidationError(`messages[${i}].parts[${pi}].file mimeType invalid`);
-                }
-                if (!isNonEmptyString(part.fileData.extension) || part.fileData.extension.length > 32) {
-                    throw createValidationError(`messages[${i}].parts[${pi}].file extension invalid`);
-                }
-                if (!isNonEmptyString(part.fileData.category) || part.fileData.category.length > 32) {
-                    throw createValidationError(`messages[${i}].parts[${pi}].file category invalid`);
-                }
-                if (!Number.isFinite(Number(part.fileData.size)) || Number(part.fileData.size) < 0) {
-                    throw createValidationError(`messages[${i}].parts[${pi}].file size invalid`);
-                }
-            }
-        }
-
-        totalTextChars += normalized.content.length;
-        if (normalized.thought) totalTextChars += normalized.thought.length;
-        if (totalTextChars > MAX_STORED_TOTAL_TEXT_CHARS) {
-            throw createValidationError("messages total text too large");
-        }
-
-        sanitized.push(normalized);
-    }
-
-    return sanitized;
+  if (!Array.isArray(messages)) throw httpError('messages must be an array');
+  if (messages.length > LIMITS.messages) throw httpError(`messages too many (max ${LIMITS.messages})`);
+  let total = 0;
+  return messages.map((msg, i) => {
+    const parts = (msg?.role === 'user' || msg?.role === 'model') ? getStoredPartsFromMessage(msg) : null;
+    if (!parts?.length) throw httpError(`messages[${i}] invalid`);
+    const out = { role: msg.role, content: typeof msg.content === 'string' ? msg.content : '', type: typeof msg.type === 'string' ? msg.type : 'parts', parts };
+    if (isNonEmptyString(msg.id) && msg.id.length <= LIMITS.id) out.id = msg.id;
+    if (isNonEmptyString(msg.thought)) out.thought = msg.thought;
+    for (const k of ['citations', 'tools', 'thinkingTimeline']) if (Array.isArray(msg[k]) && msg[k].length) out[k] = msg[k];
+    if (msg.providerState && typeof msg.providerState === 'object') out.providerState = msg.providerState;
+    if (out.content.length > LIMITS.chars) throw httpError(`messages[${i}].content too long`);
+    if (out.thought && out.thought.length > LIMITS.chars) throw httpError(`messages[${i}].thought too long`);
+    if (parts.length > LIMITS.parts) throw httpError(`messages[${i}].parts too many`);
+    parts.forEach((part, pi) => {
+      if (typeof part.text === 'string') { if (part.text.length > LIMITS.chars) throw httpError(`messages[${i}].parts[${pi}].text too long`); total += part.text.length; }
+      if (part.fileData?.url) for (const [f, max] of FILE_LIMITS) if (!isNonEmptyString(part.fileData[f]) || part.fileData[f].length > max) throw httpError(`messages[${i}].parts[${pi}].file ${f} invalid`);
+    });
+    total += out.content.length + (out.thought?.length || 0);
+    if (total > LIMITS.total) throw httpError('messages total text too large');
+    return out;
+  });
 }
 
+const fetchJsonSafe = async (url) => { try { const r = await fetch(url, { signal: AbortSignal.timeout(3000) }); return r.ok ? await r.json() : null; } catch { return null; } };
+
 export async function injectCurrentTimeSystemReminder(systemText) {
-    if (typeof systemText !== 'string') return systemText;
-    if (systemText.includes("<system-reminder>")) return systemText;
-
-    const timeText = getTodayDateString();
-    const { holiday, festival } = await getHolidayAndFestival(timeText);
-    const holidayLine = buildHolidayText(holiday, festival);
-
-    let reminderContent = `当前日期：${timeText}（时区：Asia/Shanghai）。你必须以此为准进行判断与回答。`;
-    if (holidayLine) {
-        reminderContent += `\n${holidayLine}`;
-    }
-
-    const reminder = `\n\n<system-reminder>\n${reminderContent}\n</system-reminder>`;
-    return `${systemText}${reminder}`;
+  if (typeof systemText !== 'string' || systemText.includes('<system-reminder>')) return systemText;
+  const p = Object.fromEntries(new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+  const date = `${p.year}-${p.month}-${p.day}`;
+  if (holidayCache.date !== date) {
+    const [h, f] = await Promise.all([fetchJsonSafe(`https://timor.tech/api/holiday/info/${date}`), fetchJsonSafe(`https://festival.wifilu.com/festival.php?format=json&date=${date}`)]);
+    holidayCache = { date, holiday: h?.code === 0 ? h : null, festival: f };
+  }
+  const { holiday, festival } = holidayCache;
+  const info = [
+    holiday?.type && `今日类型：${DAY_TYPES[holiday.type.type] ?? '未知'}（${WEEK_DAYS[holiday.type.week] ?? holiday.type.name ?? ''}）`,
+    holiday?.holiday && (holiday.holiday.holiday ? `今日是法定节假日「${holiday.holiday.name}」（${holiday.holiday.wage}倍工资）` : `今日是「${holiday.holiday.name}」（调休，${holiday.holiday.target ? `为${holiday.holiday.target}补班` : '补班日'}）`),
+    festival?.lunar_year && festival.lunar_month && festival.lunar_day && `农历：${festival.lunar_year}年${festival.lunar_month}${festival.lunar_day}`,
+    festival?.solar_term && `节气：${festival.solar_term}`, festival?.festival && `节日：${festival.festival}`,
+  ].filter(Boolean).join('；');
+  return `${systemText}\n\n<system-reminder>\n当前日期：${date}（时区：Asia/Shanghai）。你必须以此为准进行判断与回答。${info ? `\n${info}` : ''}\n</system-reminder>`;
 }

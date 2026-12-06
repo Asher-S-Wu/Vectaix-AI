@@ -1,11 +1,5 @@
-import mongoose from "mongoose";
-const schema = new mongoose.Schema({
-  taskId: { type: mongoose.Schema.Types.ObjectId, ref: "WorkbenchTask", required: true, index: true },
-  userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-  seq: { type: Number, required: true },
-  type: { type: String, required: true },
-  message: { type: String, default: "" },
-  data: mongoose.Schema.Types.Mixed,
-}, { timestamps: true });
-schema.index({ taskId: 1, seq: 1 }, { unique: true });
-export default mongoose.models.WorkbenchTaskEvent || mongoose.model("WorkbenchTaskEvent", schema);
+import { defineModel, Mixed, refId, reqStr, ts } from "./_define.js";
+export default defineModel("WorkbenchTaskEvent", {
+  taskId: refId("WorkbenchTask", { required: true, index: true }), userId: refId("User", { required: true }),
+  seq: { type: Number, required: true }, type: reqStr(), message: { type: String, default: "" }, data: Mixed,
+}, ts, [[{ taskId: 1, seq: 1 }, { unique: true }]]);

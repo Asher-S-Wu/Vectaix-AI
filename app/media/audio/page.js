@@ -1,9 +1,8 @@
-'use client';
-
-import SpeechWorkspace from '@/app/components/media/SpeechWorkspace';
-import { useMediaAccess } from '@/app/components/media/MediaShell';
+"use client";
+import AudioWorkspace from "@/app/components/media/AudioWorkspace";
+import { useMediaAccess } from "@/app/components/media/MediaShell";
 
 export default function AudioPage() {
   const { capabilities } = useMediaAccess();
-  return <SpeechWorkspace availability={capabilities} />;
+  return <AudioWorkspace availability={capabilities} />;
 }

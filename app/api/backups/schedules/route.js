@@ -1,9 +1,7 @@
-import { localizedRoute } from '@/lib/server/localizedRoute';
 import BackupSchedule from '@/models/BackupSchedule';
-import { workbenchRoute, readBody } from '@/lib/server/workbench/apiHelpers';
+import { readBody } from '@/lib/server/workbench/apiHelpers';
 import { saveSchedule } from '@/lib/server/backups/service';
-function GETHandler(req) { return workbenchRoute(req, async userId => Response.json({ schedules: await BackupSchedule.find({ userId }).sort({ createdAt: 1 }).lean() })); }
-function POSTHandler(req) { return workbenchRoute(req, async userId => Response.json({ schedule: await saveSchedule(userId, await readBody(req)) })); }
+import { wb } from '@/app/api/_helpers';
 
-export const GET = localizedRoute(GETHandler);
-export const POST = localizedRoute(POSTHandler);
+export const GET = wb(async (userId) => Response.json({ schedules: await BackupSchedule.find({ userId }).sort({ createdAt: 1 }).lean() }));
+export const POST = wb(async (userId, req) => Response.json({ schedule: await saveSchedule(userId, await readBody(req)) }));

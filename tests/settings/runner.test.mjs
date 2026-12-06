@@ -1,132 +1,97 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
-import { mkdtemp, rm } from 'node:fs/promises';
-import dns from 'node:dns/promises';
-import { syncBuiltinESMExports } from 'node:module';
-import undici from 'undici';
-import os from 'node:os';
-import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import undici from 'undici';
+import { setupTestDb, mockDnsLookup } from '../helpers/db.mjs';
+import { sseResponse, stopWorkbench } from '../helpers/api.mjs';
 
-function completedResponse(index, output, text) {
-  const response = { id: `response-${index}`, status: 'completed', output };
-  if (index === 0) response.title = '资料核对';
-  const events = [...(text ? [{ type: 'response.output_text.delta', delta: text }] : []), { type: 'response.completed', response }];
-  return new Response(events.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
-}
-const functionCall = (id, name, args) => ({ type: 'function_call', id: `function-${id}`, call_id: id, name, arguments: JSON.stringify(args) });
+const lookedUp = [];
+await setupTestDb({ storage: true });
+mockDnsLookup('93.184.216.34', host => { assert.equal(host, 'api.deepseek.com', '仅允许固定模型测试地址'); lookedUp.push(host); });
+
+const { default: User } = await import('../../models/User.js');
+const { default: Project } = await import('../../models/WorkspaceProject.js');
+const { default: Task } = await import('../../models/WorkbenchTask.js');
+const { default: Event } = await import('../../models/WorkbenchTaskEvent.js');
+const { default: Conversation } = await import('../../models/Conversation.js');
+const { createStoredFile } = await import('../../lib/server/storage/service.js');
+const { saveAdminModelSettings } = await import('../../lib/server/models/service.js');
+const { DEFAULT_MODEL_SETTINGS } = await import('../../lib/server/models/config.js');
+const { createTask } = await import('../../lib/server/workbench/tasks.js');
+
+const fnCall = (id, name, args) => ({ type: 'function_call', id: `function-${id}`, call_id: id, name, arguments: JSON.stringify(args) });
 const reply = (id, text) => ({ type: 'message', id: `message-${id}`, role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: [] }] });
+const completed = (idx, output, text, extra = {}) => sseResponse([
+  ...(text ? [{ type: 'response.output_text.delta', delta: text }] : []),
+  { type: 'response.completed', response: { id: `response-${idx}`, status: 'completed', output, ...extra } },
+]);
 
-test('真实任务队列完成计划、只读子助手与交付，六次模型请求保留进度并同步对话', { timeout: 30000 }, async t => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), 'vrelay-runner-'));
-  const database = await MongoMemoryServer.create();
-  process.env.MONGO_URI = database.getUri();
-  process.env.STORAGE_ROOT = directory;
-  process.env.APP_SECRETS_KEY = Buffer.alloc(32, 4).toString('base64');
-  const requests = [], lookedUp = [];
-  t.mock.method(dns, 'lookup', async hostname => {
-    assert.equal(hostname, 'api.deepseek.com', '仅允许固定模型测试地址');
-    lookedUp.push(hostname);
-    return [{ address: '93.184.216.34', family: 4 }];
-  });
-  syncBuiltinESMExports();
-  const planned = [{ id: 'research', title: '核对对话资料', status: 'in_progress' }, { id: 'delivery', title: '汇总核对结果', status: 'pending' }];
-  const finished = planned.map(step => ({ ...step, status: 'completed' }));
-  const childAnswer = '子助手调查：当前对话没有附件。';
-  const finalAnswer = '已核对当前对话资料，本次对话没有附件。';
-  t.mock.method(undici, 'fetch', async (url, init) => {
-    assert.equal(String(url), 'https://api.deepseek.com/responses', '测试中所有HTTP均在此截获');
-    assert.equal(new Headers(init.headers).get('authorization'), 'Bearer runner-test-key');
-    const body = JSON.parse(init.body), index = requests.length;
-    requests.push(body);
-    assert.equal(body.model, 'deepseek-flash');
-    switch (index) {
-      case 0: return completedResponse(index, [functionCall('plan-start', 'update_plan', { steps: planned })]);
-      case 1: return completedResponse(index, [functionCall('delegate', 'delegate_research', { goal: '列出当前对话资料，确认附件数量。' })]);
-      case 2: return completedResponse(index, [functionCall('child-list', 'list_documents', {})]);
-      case 3: return completedResponse(index, [reply(index, childAnswer)], childAnswer);
-      case 4: return completedResponse(index, [functionCall('plan-finish', 'update_plan', { steps: finished })]);
-      case 5: return completedResponse(index, [reply(index, finalAnswer)], finalAnswer);
-      default: throw new Error('出现了预期之外的模型请求');
-    }
-  });
-  const { default: dbConnect } = await import('../../lib/db.js');
-  const { default: User } = await import('../../models/User.js');
-  const { default: Task } = await import('../../models/WorkbenchTask.js');
-  const { default: Event } = await import('../../models/WorkbenchTaskEvent.js');
-  const { default: Conversation } = await import('../../models/Conversation.js');
-  const { saveAdminModelSettings } = await import('../../lib/server/models/service.js');
-  const { DEFAULT_MODEL_SETTINGS } = await import('../../lib/server/models/config.js');
-  const { createTask } = await import('../../lib/server/workbench/tasks.js');
+async function waitTask(taskId) {
   const state = globalThis.__vectaixWorkbench;
-  try {
-    await dbConnect();
-    const user = await User.create({ email: 'runner@example.com', password: 'test-only' });
-    await saveAdminModelSettings({ ...DEFAULT_MODEL_SETTINGS, apiKey: 'runner-test-key', }, user._id);
-    const created = await createTask(String(user._id), { requestId: randomUUID(), prompt: '请安排子助手核对当前对话的资料，再汇总结果。', webSearch: { enabled: true } });
-    const deadline = Date.now() + 15000;
-    let task;
-    do {
-      await delay(30);
-      task = await Task.findById(created.task._id).lean();
-      if (['completed', 'failed', 'stopped', 'interrupted'].includes(task.status) && state.running.size === 0) break;
-    } while (Date.now() < deadline);
-    assert.equal(task.status, 'completed', task.error || '任务未在时限内完成');
-    assert.equal(state.running.size, 0, '任务执行器已完成最终清理');
-    assert.equal(requests.length, 6);
-    assert.equal(lookedUp.length, 6, '每次模型请求均经过公开地址检查');
-    assert.equal(task.output, finalAnswer);
-    assert.deepEqual(task.plan.map(({ id, title, status }) => ({ id, title, status })), finished);
-
-    const readonly = new Set(['deepseek_search', 'deepseek_fetch', 'list_documents', 'read_document', 'list_library', 'read_file', 'load_skill', 'read_skill_file', 'read_task_step', 'list_media', 'media_capabilities']);
-    assert.ok(requests[0].tools.some(tool => tool.name === 'delegate_research'));
-    assert.ok(requests[0].tools.some(tool => tool.type === 'function' && tool.name === 'deepseek_search'));
-    assert.ok(requests[0].tools.some(tool => tool.type === 'function' && tool.name === 'deepseek_fetch'));
-    for (const request of requests.slice(2, 4)) {
-      assert.ok(request.tools.length > 0);
-      assert.ok(request.tools.filter(tool => tool.type === 'function').every(tool => readonly.has(tool.name)), '子助手只获得只读工具');
-      for (const name of ['update_plan', 'delegate_research', 'create_report', 'create_table', 'edit_file', 'generate_image', 'generate_speech']) assert.ok(!request.tools.some(tool => tool.name === name), `子助手无 ${name} 权限`);
-      assert.match(request.instructions, /资料调查子助手/);
-    }
-    const childToolOutput = requests[3].input.find(item => item.type === 'function_call_output' && item.call_id === 'child-list');
-    assert.ok(childToolOutput);
-    assert.deepEqual(JSON.parse(childToolOutput.output), []);
-    const delegatedResult = requests[4].input.find(item => item.type === 'function_call_output' && item.call_id === 'delegate');
-    assert.deepEqual(JSON.parse(delegatedResult.output), { findings: childAnswer });
-    assert.ok(!requests[4].input.some(item => item.type === 'function_call' && item.call_id === 'child-list'), '子助手原生上下文独立');
-
-    const events = await Event.find({ taskId: task._id }).sort({ seq: 1 }).lean();
-    assert.deepEqual(events.filter(event => event.type === 'tool_start').map(event => event.data.tool), ['update_plan', 'delegate_research', 'list_documents', 'update_plan']);
-    assert.equal(events.filter(event => event.type === 'agent_start').length, 1);
-    assert.equal(events.filter(event => event.type === 'agent_complete').length, 1);
-    assert.deepEqual(events.filter(event => event.type === 'model').map(event => event.data.pass), [0, 1, 2, 3, 4, 5]);
-    assert.equal(events.at(-1).type, 'completed');
-    const conversation = await Conversation.findById(task.conversationId).lean();
-    const message = conversation.messages.find(item => item.id === task.modelMessageId);
-    assert.equal(conversation.activeTaskId, null);
-    assert.equal(conversation.title, '资料核对');
-    assert.equal(message.citations.length, 0);
-    assert.equal(conversation.model, 'deepseek-flash');
-    assert.equal(message.taskStatus, 'completed');
-    assert.equal(message.content, finalAnswer);
-    assert.equal(message.providerState.responses.model, 'deepseek-flash');
-    assert.ok(!message.content.includes(childAnswer), '子助手输出由主助手汇总后展示');
-    assert.ok(message.thinkingTimeline.some(step => step.eventType === 'agent_complete'));
-    assert.ok(message.thinkingTimeline.every(step => step.status === 'done'));
-  } finally {
-    clearInterval(state.timer);
-    for (const entry of state.running.values()) entry.controller.abort(new Error('测试结束'));
-    const cleanupDeadline = Date.now() + 3000;
-    while (state.running.size && Date.now() < cleanupDeadline) await delay(20);
-    await mongoose.connection.dropDatabase();
-    await mongoose.disconnect();
-    await database.stop();
-    await rm(directory, { recursive: true, force: true });
-    t.mock.restoreAll();
-    syncBuiltinESMExports();
-    delete globalThis.__vectaixWorkbench;
+  for (let i = 0; i < 500; i++) {
+    await delay(25);
+    const task = await Task.findById(taskId).lean();
+    if (['completed', 'failed', 'stopped', 'interrupted'].includes(task.status) && (!state || state.running.size === 0)) return task;
   }
+  return Task.findById(taskId).lean();
+}
+
+test('任务队列计划/只读子助手交付及大项目文档按需上传与子助手隔离', { timeout: 45000 }, async t => {
+  const user = await User.create({ email: 'runner@example.com', password: 'test-only' });
+  await saveAdminModelSettings({ ...DEFAULT_MODEL_SETTINGS, apiKey: 'runner-test-key' }, user._id);
+  const requests = [];
+  const planned = [{ id: 'research', title: '核对对话资料', status: 'in_progress' }, { id: 'delivery', title: '汇总核对结果', status: 'pending' }];
+  const finished = planned.map(s => ({ ...s, status: 'completed' }));
+  const childAnswer = '子助手调查：当前对话没有附件。', finalAnswer = '已核对当前对话资料，本次对话没有附件。';
+  const turns = [
+    () => completed(0, [fnCall('plan-start', 'update_plan', { steps: planned })], '', { title: '资料核对' }),
+    () => completed(1, [fnCall('delegate', 'delegate_research', { goal: '列出当前对话资料，确认附件数量。' })]),
+    () => completed(2, [fnCall('child-list', 'list_documents', {})]),
+    () => completed(3, [reply(3, childAnswer)], childAnswer),
+    () => completed(4, [fnCall('plan-finish', 'update_plan', { steps: finished })]),
+    () => completed(5, [reply(5, finalAnswer)], finalAnswer),
+  ];
+  const fm = t.mock.method(undici, 'fetch', async (url, init) => {
+    assert.deepEqual([String(url), new Headers(init.headers).get('authorization')], ['https://api.deepseek.com/responses', 'Bearer runner-test-key']);
+    const body = JSON.parse(init.body), idx = requests.length;
+    requests.push(body); assert.equal(body.model, 'deepseek-flash');
+    return turns[idx]();
+  });
+  try {
+    const c1 = await createTask(String(user._id), { requestId: randomUUID(), prompt: '请安排子助手核对当前对话的资料，再汇总结果。', webSearch: { enabled: true } });
+    const t1 = await waitTask(c1.task._id);
+    assert.deepEqual([t1.status, requests.length, lookedUp.length, t1.output, t1.plan.map(({ id, title, status }) => ({ id, title, status }))], ['completed', 6, 6, finalAnswer, finished]);
+    const readonly = new Set(['deepseek_search', 'deepseek_fetch', 'list_documents', 'read_document', 'list_library', 'read_file', 'load_skill', 'read_skill_file', 'read_task_step', 'list_media', 'media_capabilities']);
+    assert.ok(['delegate_research', 'deepseek_search', 'deepseek_fetch'].every(n => requests[0].tools.some(tl => tl.name === n)));
+    for (const req of requests.slice(2, 4)) {
+      assert.ok(req.tools.length > 0 && req.tools.filter(tl => tl.type === 'function').every(tl => readonly.has(tl.name)) && /资料调查子助手/.test(req.instructions));
+      for (const f of ['update_plan', 'delegate_research', 'create_report', 'create_table', 'edit_file', 'generate_image', 'generate_speech']) assert.ok(!req.tools.some(tl => tl.name === f));
+    }
+    assert.deepEqual([JSON.parse(requests[3].input.find(i => i.type === 'function_call_output' && i.call_id === 'child-list').output), JSON.parse(requests[4].input.find(i => i.type === 'function_call_output' && i.call_id === 'delegate').output), requests[4].input.some(i => i.type === 'function_call' && i.call_id === 'child-list')], [[], { findings: childAnswer }, false]);
+    const events = await Event.find({ taskId: t1._id }).sort({ seq: 1 }).lean();
+    assert.deepEqual([events.filter(e => e.type === 'tool_start').map(e => e.data.tool), events.filter(e => e.type === 'agent_start').length, events.filter(e => e.type === 'agent_complete').length, events.filter(e => e.type === 'model').map(e => e.data.pass), events.at(-1).type], [['update_plan', 'delegate_research', 'list_documents', 'update_plan'], 1, 1, [0, 1, 2, 3, 4, 5], 'completed']);
+    const conv = await Conversation.findById(t1.conversationId).lean(), msg = conv.messages.find(m => m.id === t1.modelMessageId);
+    assert.deepEqual([conv.activeTaskId, conv.title, msg.citations.length, conv.model, msg.taskStatus, msg.content, msg.providerState.responses.model, msg.content.includes(childAnswer), msg.thinkingTimeline.some(s => s.eventType === 'agent_complete'), msg.thinkingTimeline.every(s => s.status === 'done')], [null, '资料核对', 0, 'deepseek-flash', 'completed', finalAnswer, 'deepseek-flash', false, true, true]);
+
+    const project = await Project.create({ userId: user._id, name: '22份项目文档' });
+    let selected;
+    for (let n = 0; n < 22; n++) {
+      const f = await createStoredFile({ userId: String(user._id), input: Buffer.from(`资料${n}`), originalName: `note${n}.md`, extension: 'md', mimeType: 'text/markdown', category: 'document', kind: 'project-document', ownerType: 'project', ownerId: String(project._id) });
+      if (!selected) selected = f;
+    }
+    const reqs2 = []; let uploads = 0;
+    fm.mock.mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/files')) return Response.json({ id: `file-api-${++uploads}`, purpose: 'user_data' });
+      const idx = reqs2.length; reqs2.push(JSON.parse(init.body));
+      const out = idx === 0 ? [fnCall('delegate', 'delegate_research', { goal: `阅读${selected.fileId}` })] : idx === 1 ? [fnCall('read', 'read_document', { fileId: selected.fileId })] : [reply(idx, idx === 2 ? '子助手读到' : '已汇总')];
+      return completed(idx, out, idx === 2 ? '子助手读到' : idx === 3 ? '已汇总' : '');
+    });
+    const c2 = await createTask(String(user._id), { requestId: randomUUID(), prompt: '读取指定资料', projectId: String(project._id), webSearch: { enabled: true } });
+    const t2 = await waitTask(c2.task._id);
+    assert.deepEqual([t2.status, uploads, reqs2.length], ['completed', 1, 4]);
+    for (const req of reqs2) assert.ok(req.tools.every(tl => tl.type === 'function') && ['deepseek_search', 'deepseek_fetch'].every(n => req.tools.some(tl => tl.name === n)));
+    const fileIds = req => req.input.flatMap(i => Array.isArray(i.content) ? i.content.filter(p => p.type === 'input_file') : []);
+    assert.deepEqual([fileIds(reqs2[0]).length, fileIds(reqs2[2])[0]?.file_id, fileIds(reqs2[3]).length], [0, 'file-api-1', 0]);
+  } finally { await stopWorkbench(); }
 });

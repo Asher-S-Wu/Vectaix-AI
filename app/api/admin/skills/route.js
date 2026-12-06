@@ -5,8 +5,5 @@ import { listManagedSkills, installManagedSkills } from '@/lib/server/skills/ser
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-function GETHandler(request) { return adminSkillsRoute(request, listManagedSkills); }
-function POSTHandler(request) { return adminSkillsRoute(request, async () => installManagedSkills(await readBody(request))); }
-
-export const GET = localizedRoute(GETHandler);
-export const POST = localizedRoute(POSTHandler);
+export const GET = localizedRoute((request) => adminSkillsRoute(request, listManagedSkills));
+export const POST = localizedRoute((request) => adminSkillsRoute(request, async () => installManagedSkills(await readBody(request))));

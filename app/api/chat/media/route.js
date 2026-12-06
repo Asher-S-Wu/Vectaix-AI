@@ -1,468 +1,114 @@
 import { localizedRoute } from '@/lib/server/localizedRoute';
-import dbConnect from "@/lib/db";
-import Conversation from "@/models/Conversation";
-import User from "@/models/User";
-import { getAuthPayload } from "@/lib/auth";
-import { getClientIP, rateLimit } from "@/lib/rateLimit";
-import {
-  getModelConfig,
-  isImageGenerationModel,
-} from "@/lib/shared/models";
-import {
-  getImageModelConfig,
-  validateImageOptions,
-  validateImageReferences,
-} from "@/lib/media/shared/models";
-import {
-  createAndStoreImageFiles,
-  resolveImageServiceConfig,
-  validateImagePrompt,
-} from "@/lib/media/server/imageService";
-import {
-  isNonEmptyString,
-  generateMessageId,
-  sanitizeStoredMessagesStrict,
-} from "@/app/api/chat/utils";
-import {
-  CONVERSATION_WRITE_CONFLICT_ERROR,
-  buildConversationWriteCondition,
-  loadConversationForRoute,
-  rollbackConversationTurn,
-} from "@/app/api/chat/conversationState";
-import {
-  bindStoredFiles,
-  collectStoredFileIds,
-  deleteStoredFilesByIds,
-  findOwnedStoredFile,
-  readStoredFileBuffer,
-  serializeStoredFile,
-} from "@/lib/server/storage/service";
-import {
-  CHAT_RATE_LIMIT,
-  HEARTBEAT_INTERVAL_MS,
-  MAX_REQUEST_BYTES,
-  SSE_PADDING,
-} from "@/lib/server/chat/routeConstants";
-import {
-  assertMediaWriteLeaseActive,
-  beginMediaWriteLease,
-  endMediaWriteLease,
-} from "@/lib/media/server/userOperationLeases";
+import { getModelConfig, isImageGenerationModel } from '@/lib/shared/models';
+import { getImageModelConfig, validateImageOptions, validateImageReferences } from '@/lib/media/shared/models';
+import { createAndStoreImageFiles, resolveImageServiceConfig, validateImagePrompt } from '@/lib/media/server/imageService';
+import { isNonEmptyString, sanitizeStoredMessagesStrict } from '@/app/api/chat/utils';
+import { createChatSseResponse, createConversationTurn, parseAndAuthChatRequest } from '@/app/api/chat/_streamCore';
+import { collectStoredFileIds, findOwnedStoredFile, readStoredFileBuffer, serializeStoredFile } from '@/lib/server/storage/service';
+import { MAX_REQUEST_BYTES } from '@/lib/server/chat/routeConstants';
+import { assertMediaWriteLeaseActive, beginMediaWriteLease, endMediaWriteLease } from '@/lib/media/server/userOperationLeases';
+import { httpError, jsonError } from '@/app/api/_helpers';
 
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-
-function createHttpError(message, status = 400) {
-  const error = new Error(message);
-  error.status = status;
-  return error;
-}
-
-function publicImageErrorMessage(error) {
-  const status = error?.status;
-  if (Number.isInteger(status) && status >= 400 && status < 500) return error.message;
-  if (error?.code === "SERVICE_NOT_CONFIGURED") return error.message;
-  return "媒体生成失败";
-}
-
-function normalizeImageOptions(model, value) {
-  const input = value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  return validateImageOptions({ model, size: input.size, quality: input.quality, count: input.count });
-}
-
-function getMessagePrompt(message, fallbackPrompt) {
-  if (typeof fallbackPrompt === "string" && fallbackPrompt.trim()) return fallbackPrompt.trim();
-  if (typeof message?.content === "string" && message.content.trim()) return message.content.trim();
-  return (Array.isArray(message?.parts) ? message.parts : [])
-    .map((part) => (typeof part?.text === "string" ? part.text.trim() : ""))
-    .filter(Boolean)
-    .join("\n\n");
-}
-
-function getMessageImageFileIds(message) {
-  const fileIds = [];
-  for (const part of Array.isArray(message?.parts) ? message.parts : []) {
-    if (typeof part?.inlineData?.fileId === "string" && part.inlineData.fileId) {
-      fileIds.push(part.inlineData.fileId);
-    }
-  }
-  return Array.from(new Set(fileIds));
-}
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+const publicError = (e) => ((Number.isInteger(e?.status) && e.status >= 400 && e.status < 500) || e?.code === 'SERVICE_NOT_CONFIGURED' ? e.message : '媒体生成失败');
+const toInline = (r) => ({ inlineData: { fileId: r.fileId, url: r.url, mimeType: r.mimeType, name: r.name, size: r.size } });
+const normalizeOpts = (model, v) => validateImageOptions({ model, ...(v && typeof v === 'object' && !Array.isArray(v) ? { size: v.size, quality: v.quality, count: v.count } : {}) });
+const extractPrompt = (msg, fb) => (isNonEmptyString(fb) ? fb.trim() : isNonEmptyString(msg?.content) ? msg.content.trim() : (Array.isArray(msg?.parts) ? msg.parts : []).map((p) => (typeof p?.text === 'string' ? p.text.trim() : '')).filter(Boolean).join('\n\n'));
 
 async function loadReferenceImages({ userId, fileIds, model }) {
-  const config = getImageModelConfig(model);
-  if (fileIds.length > config.maxReferenceImages) throw createHttpError(`最多支持 ${config.maxReferenceImages} 张参考图片`);
+  const cfg = getImageModelConfig(model);
+  if (fileIds.length > cfg.maxReferenceImages) throw httpError(`最多支持 ${cfg.maxReferenceImages} 张参考图片`);
   const files = [];
   for (const fileId of fileIds) {
     const stored = await findOwnedStoredFile({ userId, fileId });
-    if (!stored) throw createHttpError("参考图片不存在或无权访问", 404);
-    if (stored.category !== "image") throw createHttpError("参考图片格式不受支持");
+    if (!stored) throw httpError('参考图片不存在或无权访问', 404);
+    if (stored.category !== 'image') throw httpError('参考图片格式不受支持');
     files.push(stored);
   }
-  validateImageReferences(model, files.map(file => ({ name: file.originalName, type: file.mimeType, size: file.size })));
-  const images = [];
-  for (const file of files) {
-    images.push(new File([await readStoredFileBuffer(file)], file.originalName, { type: file.mimeType }));
-  }
-  return images;
+  validateImageReferences(model, files.map((f) => ({ name: f.originalName, type: f.mimeType, size: f.size })));
+  return Promise.all(files.map(async (f) => new File([await readStoredFileBuffer(f)], f.originalName, { type: f.mimeType })));
 }
 
-async function POSTHandler(req) {
-  let writePermitTime = null;
-  let mediaWriteLease = null;
-  let mediaWriteLeaseTransferred = false;
-  let mediaWriteLeaseReleased = false;
-
-  const releaseMediaWriteLease = async () => {
-    if (!mediaWriteLease || mediaWriteLeaseReleased) return;
-    mediaWriteLeaseReleased = true;
-    await endMediaWriteLease(mediaWriteLease).catch((error) => {
-      console.error("[Media Chat] release media write lease:", error);
-    });
-  };
-
+export const POST = localizedRoute(async (req) => {
+  let lease = null;
+  let leaseTransferred = false;
+  let leaseReleased = false;
+  const releaseLease = async () => { if (lease && !leaseReleased) { leaseReleased = true; await endMediaWriteLease(lease).catch((e) => console.error('[Media Chat] release media write lease:', e)); } };
   try {
-    const contentLength = req.headers.get("content-length");
-    if (contentLength && Number(contentLength) > MAX_REQUEST_BYTES) {
-      return Response.json({ error: "Request too large" }, { status: 413 });
-    }
+    const init = await parseAndAuthChatRequest(req, { ratePrefix: 'chat-media', maxBytes: MAX_REQUEST_BYTES, leanUser: true, validateBody: (b) => (!isImageGenerationModel(b.model) ? jsonError('此接口仅支持图片生成') : null) });
+    if (init.error) return init.error;
+    const { auth, body } = init;
+    const { prompt, model, config, conversationId, mode, messages, userMessageId, modelMessageId } = body;
+    lease = await beginMediaWriteLease(auth.userId);
+    const turn = await createConversationTurn({ conversationId, userId: auth.userId, expectedMediaType: getModelConfig(model)?.mediaType, mode, messages, userMessageId, modelMessageId });
 
-    let body;
-    try {
-      body = await req.json();
-    } catch {
-      return Response.json({ error: "Invalid JSON in request body" }, { status: 400 });
-    }
-
-    const {
-      prompt,
-      model,
-      config,
-      history,
-      conversationId,
-      mode,
-      messages,
-      userMessageId,
-      modelMessageId,
-    } = body;
-
-    if (!isImageGenerationModel(model)) {
-      return Response.json(
-        { error: "此接口仅支持图片生成" },
-        { status: 400 }
-      );
-    }
-    if (typeof prompt !== "string") {
-      return Response.json({ error: "Prompt is required" }, { status: 400 });
-    }
-    if (!Array.isArray(history)) {
-      return Response.json({ error: "history must be an array" }, { status: 400 });
-    }
-
-    const auth = await getAuthPayload(req);
-    if (!auth) {
-      return Response.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    const clientIP = getClientIP(req);
-    const rateLimitKey = `chat-media:${auth.userId}:${clientIP}`;
-    const { success, resetTime } = rateLimit(rateLimitKey, CHAT_RATE_LIMIT);
-    if (!success) {
-      const retryAfter = Math.ceil((resetTime - Date.now()) / 1000);
-      return Response.json(
-        { error: "请求过于频繁，请稍后再试" },
-        { status: 429, headers: { "Retry-After": String(retryAfter), "X-RateLimit-Remaining": "0" } }
-      );
-    }
-
-    await dbConnect();
-    const user = await User.findById(auth.userId).select("_id").lean();
-    if (!user) {
-      return Response.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    mediaWriteLease = await beginMediaWriteLease(auth.userId);
-
-    let currentConversationId = conversationId || null;
-    let currentConversation = await loadConversationForRoute({
-      conversationId: currentConversationId,
-      userId: auth.userId,
-      expectedMediaType: getModelConfig(model)?.mediaType,
-    });
-    let createdConversationForRequest = false;
-    const previousMessages = Array.isArray(currentConversation?.messages) ? currentConversation.messages : [];
-    const previousUpdatedAt = currentConversation?.updatedAt ? new Date(currentConversation.updatedAt) : new Date();
-    const isRegenerateMode = mode === "regenerate" && currentConversationId && Array.isArray(messages);
-    const resolvedUserMessageId = isNonEmptyString(userMessageId) ? userMessageId.trim() : generateMessageId();
-    const resolvedModelMessageId = isNonEmptyString(modelMessageId) ? modelMessageId.trim() : generateMessageId();
-    let newlyBoundFileIds = [];
-    let removedFileIdsAfterRegenerate = [];
-    let currentUserMessage = null;
-    let mediaOptions = null;
-    let referenceImages = [];
-
-    if (isRegenerateMode) {
-      await assertMediaWriteLeaseActive(mediaWriteLease);
-      const sanitized = sanitizeStoredMessagesStrict(messages);
-      currentUserMessage = sanitized[sanitized.length - 1];
-      if (currentUserMessage?.role !== "user") {
-        throw createHttpError("重新生成缺少用户消息");
-      }
-      const regeneratedPrompt = getMessagePrompt(currentUserMessage, prompt);
-      const regeneratedImageIds = getMessageImageFileIds(currentUserMessage);
-      validateImagePrompt(model, regeneratedPrompt);
-      mediaOptions = normalizeImageOptions(model, currentUserMessage?.providerState?.media);
-      referenceImages = await loadReferenceImages({ userId: auth.userId, fileIds: regeneratedImageIds, model });
-      await resolveImageServiceConfig(model);
-      const reboundFiles = await bindStoredFiles({
-        userId: auth.userId,
-        fileIds: collectStoredFileIds(sanitized),
-        ownerType: "conversation",
-        ownerId: currentConversationId,
-      });
-      newlyBoundFileIds = reboundFiles
-        .filter((file) => file.ownerType === "temporary")
-        .map((file) => file.fileId);
-      const nextFileIds = new Set(collectStoredFileIds(sanitized));
-      removedFileIdsAfterRegenerate = collectStoredFileIds(previousMessages)
-        .filter((fileId) => !nextFileIds.has(fileId));
-      const updatedAt = new Date();
-      await assertMediaWriteLeaseActive(mediaWriteLease);
-      const updated = await Conversation.findOneAndUpdate(
-        { _id: currentConversationId, userId: auth.userId },
-        { $set: { messages: sanitized, updatedAt } },
-        { new: true }
-      ).select("updatedAt");
-      if (!updated) throw createHttpError("Not found", 404);
-      writePermitTime = updated.updatedAt?.getTime?.() ?? updatedAt.getTime();
+    let sanitized = null;
+    let currentUserMessage;
+    let mediaOptions;
+    let imageIds;
+    if (turn.isRegenerate) {
+      await assertMediaWriteLeaseActive(lease);
+      sanitized = sanitizeStoredMessagesStrict(messages);
+      currentUserMessage = sanitized.at(-1);
+      if (currentUserMessage?.role !== 'user') throw httpError('重新生成缺少用户消息');
+      mediaOptions = normalizeOpts(model, currentUserMessage?.providerState?.media);
+      imageIds = Array.from(new Set((currentUserMessage.parts || []).map((p) => p?.inlineData?.fileId).filter(isNonEmptyString)));
     } else {
-      mediaOptions = normalizeImageOptions(model, config?.media);
-      const requestedImages = Array.isArray(config?.images)
-        ? config.images.filter((item) => isNonEmptyString(item?.fileId))
-        : [];
-      const requestedImageIds = Array.from(new Set(
-        requestedImages.map((item) => item.fileId.trim())
-      ));
-      const promptText = prompt.trim();
-      validateImagePrompt(model, promptText);
-      referenceImages = await loadReferenceImages({ userId: auth.userId, fileIds: requestedImageIds, model });
-      await resolveImageServiceConfig(model);
-
-      if (!currentConversationId) {
-        await assertMediaWriteLeaseActive(mediaWriteLease);
-        const fallbackTitle = "图片生成";
-        const titleSource = promptText || fallbackTitle;
-        const title = titleSource.length > 30 ? `${titleSource.slice(0, 30)}…` : titleSource;
-        const created = await Conversation.create({
-          userId: auth.userId,
-          title,
-          model,
-          messages: [],
-        });
-        currentConversationId = created._id.toString();
-        currentConversation = created.toObject();
-        createdConversationForRequest = true;
-      }
-
-      let storedReferences = [];
-      if (requestedImageIds.length > 0) {
-        await assertMediaWriteLeaseActive(mediaWriteLease);
-        const boundFiles = await bindStoredFiles({
-          userId: auth.userId,
-          fileIds: requestedImageIds,
-          ownerType: "conversation",
-          ownerId: currentConversationId,
-        });
-        newlyBoundFileIds = boundFiles
-          .filter((file) => file.ownerType === "temporary")
-          .map((file) => file.fileId);
-        const boundById = new Map(
-          boundFiles.map((file) => [file.fileId, serializeStoredFile(file)])
-        );
-        storedReferences = requestedImageIds.map((fileId) => boundById.get(fileId));
-        if (storedReferences.some((item) => !item || item.category !== "image")) {
-          throw createHttpError("媒体模型仅支持图片作为参考附件");
-        }
-      }
-
-      const parts = [];
-      if (promptText) parts.push({ text: promptText });
-      for (const storedReference of storedReferences) {
-        parts.push({
-          inlineData: {
-            fileId: storedReference.fileId,
-            url: storedReference.url,
-            mimeType: storedReference.mimeType,
-            name: storedReference.name,
-            size: storedReference.size,
-          },
-        });
-      }
-      currentUserMessage = {
-        id: resolvedUserMessageId,
-        role: "user",
-        content: promptText,
-        type: "parts",
-        parts,
-        providerState: { media: mediaOptions },
-      };
-      const updatedAt = new Date();
-      await assertMediaWriteLeaseActive(mediaWriteLease);
-      const updated = await Conversation.findOneAndUpdate(
-        { _id: currentConversationId, userId: auth.userId },
-        { $push: { messages: currentUserMessage }, $set: { updatedAt } },
-        { new: true }
-      ).select("updatedAt");
-      if (!updated) throw createHttpError("Not found", 404);
-      writePermitTime = updated.updatedAt?.getTime?.() ?? updatedAt.getTime();
+      mediaOptions = normalizeOpts(model, config?.media);
+      imageIds = Array.from(new Set((Array.isArray(config?.images) ? config.images : []).filter((i) => isNonEmptyString(i?.fileId)).map((i) => i.fileId.trim())));
     }
-
-    const effectivePrompt = getMessagePrompt(currentUserMessage, prompt);
+    const promptText = turn.isRegenerate ? extractPrompt(currentUserMessage, prompt) : prompt.trim();
+    validateImagePrompt(model, promptText);
+    const referenceImages = await loadReferenceImages({ userId: auth.userId, fileIds: imageIds, model });
+    await resolveImageServiceConfig(model);
+    if (turn.isRegenerate) {
+      const nextIds = collectStoredFileIds(sanitized);
+      await turn.bindFiles(nextIds);
+      turn.markRemovedAfterRegenerate(nextIds);
+    } else {
+      if (!turn.id) { await assertMediaWriteLeaseActive(lease); await turn.ensureCreated({ title: promptText || '图片生成', model }); }
+      let storedRefs = [];
+      if (imageIds.length) {
+        await assertMediaWriteLeaseActive(lease);
+        const byId = new Map((await turn.bindFiles(imageIds)).map((f) => [f.fileId, serializeStoredFile(f)]));
+        storedRefs = imageIds.map((id) => byId.get(id));
+        if (storedRefs.some((item) => !item || item.category !== 'image')) throw httpError('媒体模型仅支持图片作为参考附件');
+      }
+      currentUserMessage = { id: turn.userMessageId, role: 'user', content: promptText, type: 'parts', parts: [...(promptText ? [{ text: promptText }] : []), ...storedRefs.map(toInline)], providerState: { media: mediaOptions } };
+    }
+    const updatedAt = new Date();
+    await assertMediaWriteLeaseActive(lease);
+    await turn.writeUpdate(turn.isRegenerate ? { $set: { messages: sanitized, updatedAt } } : { $push: { messages: currentUserMessage }, $set: { updatedAt } }, { usePermit: false, fallbackTime: updatedAt });
+    const effectivePrompt = extractPrompt(currentUserMessage, prompt);
     validateImagePrompt(model, effectivePrompt);
-
-    const encoder = new TextEncoder();
-    let clientAborted = req.signal.aborted;
-    const onAbort = () => { clientAborted = true; };
-    req.signal.addEventListener("abort", onAbort, { once: true });
-
-    let paddingSent = false;
-    let heartbeatTimer = null;
-
-    const responseStream = new ReadableStream({
-      async start(controller) {
-        let finalMessagePersisted = false;
-        let batch = null;
+    leaseTransferred = true;
+    return createChatSseResponse(req, turn.id, {
+      onCleanup: releaseLease,
+      async run({ isAborted, sendEvent, sendDone, closeQuietly, failStream, controller }) {
         const generatedFileIds = [];
-
-        const sendEvent = (payload) => {
-          if (clientAborted) return;
-          const padding = !paddingSent ? SSE_PADDING : "";
-          paddingSent = true;
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}${padding}\n\n`));
-        };
-
-        const rollbackCurrentTurn = async () => {
-          if (finalMessagePersisted) return;
-          await rollbackConversationTurn({
-            conversationId: currentConversationId,
-            userId: auth.userId,
-            createdConversationForRequest,
-            isRegenerateMode,
-            previousMessages,
-            previousUpdatedAt,
-            userMessageId: resolvedUserMessageId,
-            writePermitTime,
-            newlyBoundFileIds: [...newlyBoundFileIds, ...generatedFileIds],
-          });
-        };
-
         try {
-          heartbeatTimer = setInterval(() => {
-            try {
-              if (!clientAborted) controller.enqueue(encoder.encode(`: ping ${Date.now()}\n\n`));
-            } catch { }
-          }, HEARTBEAT_INTERVAL_MS);
-
-          sendEvent({ type: "image_gen_start" });
-          await assertMediaWriteLeaseActive(mediaWriteLease);
-          batch = await createAndStoreImageFiles({
-            ...mediaOptions, userId: auth.userId, prompt: effectivePrompt,
-            images: referenceImages, ownerType: "conversation", ownerId: currentConversationId,
-            signal: req.signal, mediaWriteLease,
-            onFileSaved: saved => { generatedFileIds.push(saved.fileId); },
-          });
-          if (!batch.results.some(item => item.success)) throw createHttpError(batch.results.map((item, index) => `第 ${index + 1} 张：${item.message}`).join("；"), batch.results[0].status);
-
-          const modelMessage = {
-            id: resolvedModelMessageId,
-            role: "model",
-            model,
-            content: "",
-            type: "parts",
-            parts: batch.results.map((item, index) => item.success ? {
-              inlineData: { fileId: item.fileId, url: item.url, mimeType: item.mimeType, name: item.name, size: item.size },
-            } : { text: `第 ${index + 1} 张生成失败：${item.message}` }),
-            providerState: { media: { type: "image", model, options: mediaOptions } },
-          };
-
-          if (clientAborted) {
-            await rollbackCurrentTurn();
-            try { controller.close(); } catch { }
-            return;
-          }
-
-          await assertMediaWriteLeaseActive(mediaWriteLease);
-          const persisted = await Conversation.findOneAndUpdate(
-            buildConversationWriteCondition(currentConversationId, auth.userId, writePermitTime),
-            { $push: { messages: modelMessage }, $set: { updatedAt: new Date() } },
-            { new: true }
-          ).select("updatedAt");
-          if (!persisted) {
-            throw createHttpError(CONVERSATION_WRITE_CONFLICT_ERROR, 409);
-          }
-          finalMessagePersisted = true;
-
-          if (removedFileIdsAfterRegenerate.length > 0) {
-            await deleteStoredFilesByIds({
-              userId: auth.userId,
-              fileIds: removedFileIdsAfterRegenerate,
-              ownerType: "conversation",
-              ownerId: currentConversationId,
-            });
-          }
-
-          sendEvent({
-            type: "image_gen_complete",
-            parts: modelMessage.parts,
-            providerState: modelMessage.providerState,
-          });
-          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+          sendEvent({ type: 'image_gen_start' });
+          await assertMediaWriteLeaseActive(lease);
+          const batch = await createAndStoreImageFiles({ ...mediaOptions, userId: auth.userId, prompt: effectivePrompt, images: referenceImages, ownerType: 'conversation', ownerId: turn.id, signal: req.signal, mediaWriteLease: lease, onFileSaved: (s) => { generatedFileIds.push(s.fileId); } });
+          if (!batch.results.some((i) => i.success)) throw httpError(batch.results.map((i, idx) => `第 ${idx + 1} 张：${i.message}`).join('；'), batch.results[0].status);
+          const modelMessage = { id: turn.modelMessageId, role: 'model', model, content: '', type: 'parts', parts: batch.results.map((i, idx) => (i.success ? toInline(i) : { text: `第 ${idx + 1} 张生成失败：${i.message}` })), providerState: { media: { type: 'image', model, options: mediaOptions } } };
+          if (isAborted()) { await turn.rollback({ extraFileIds: generatedFileIds }); closeQuietly(); return; }
+          await assertMediaWriteLeaseActive(lease);
+          await turn.persistAndCleanup(modelMessage, { updatedAt: new Date() });
+          await turn.cleanupRemovedFiles();
+          sendEvent({ type: 'image_gen_complete', parts: modelMessage.parts, providerState: modelMessage.providerState });
+          sendDone();
           controller.close();
         } catch (error) {
-          try { await rollbackCurrentTurn(); } catch { }
-          if (clientAborted || error?.name === "AbortError") {
-            try { controller.close(); } catch { }
-            return;
-          }
-          try {
-            sendEvent({ type: "stream_error", message: publicImageErrorMessage(error) });
-            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-            controller.close();
-          } catch {
-            controller.error(error);
-          }
-        } finally {
-          if (heartbeatTimer) clearInterval(heartbeatTimer);
-          req.signal.removeEventListener("abort", onAbort);
-          await releaseMediaWriteLease();
+          await turn.rollback({ extraFileIds: generatedFileIds }).catch(() => {});
+          if (isAborted() || error?.name === 'AbortError') { closeQuietly(); return; }
+          failStream({ type: 'stream_error', message: publicError(error) }, error);
         }
-      },
-    });
-    mediaWriteLeaseTransferred = true;
-
-    return new Response(responseStream, {
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        Connection: "keep-alive",
-        "X-Accel-Buffering": "no",
-        "X-Conversation-Id": currentConversationId,
       },
     });
   } catch (error) {
-    console.error("[Media Chat] request failed:", {
-      name: error?.name || "Error",
-      status: error?.status,
-      requestId: error?.requestId,
-    });
-    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 500;
-    return Response.json(
-      { error: publicImageErrorMessage(error) },
-      { status },
-    );
-  } finally {
-    if (!mediaWriteLeaseTransferred) {
-      await releaseMediaWriteLease();
-    }
-  }
-}
-
-export const POST = localizedRoute(POSTHandler);
+    console.error('[Media Chat] request failed:', { name: error?.name || 'Error', status: error?.status, requestId: error?.requestId });
+    return jsonError(publicError(error), Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599 ? error.status : 500);
+  } finally { if (!leaseTransferred) await releaseLease(); }
+});

@@ -1,10 +1,2 @@
-import mongoose from 'mongoose';
-
-const schema = new mongoose.Schema({
-  _id: { type: String, default: 'media' },
-  image: { type: mongoose.Schema.Types.Mixed, default: {} },
-  audio: { type: mongoose.Schema.Types.Mixed, default: {} },
-  minimaxAudio: { type: mongoose.Schema.Types.Mixed },
-}, { timestamps: true, minimize: false });
-
-export default mongoose.models.MediaSettings || mongoose.model('MediaSettings', schema);
+import { defineModel, Mixed } from "./_define.js";
+export default defineModel("MediaSettings", { _id: { type: String, default: "media" }, image: { type: Mixed, default: {} }, audio: { type: Mixed, default: {} }, minimaxAudio: Mixed }, { timestamps: true, minimize: false });

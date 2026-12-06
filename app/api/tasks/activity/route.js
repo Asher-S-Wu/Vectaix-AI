@@ -1,8 +1,6 @@
-import { localizedRoute } from '@/lib/server/localizedRoute';
 import WorkbenchTask from '@/models/WorkbenchTask';
-import { workbenchRoute } from '@/lib/server/workbench/apiHelpers';
-function GETHandler(req) {
-  return workbenchRoute(req, async userId => Response.json({tasks:await WorkbenchTask.find({userId}).sort({createdAt:-1}).limit(100).select('_id status conversationId').lean()}));
-}
+import { wb } from '@/app/api/_helpers';
 
-export const GET = localizedRoute(GETHandler);
+export const GET = wb(async (userId) => Response.json({
+  tasks: await WorkbenchTask.find({ userId }).sort({ createdAt: -1 }).limit(100).select('_id status conversationId').lean(),
+}));

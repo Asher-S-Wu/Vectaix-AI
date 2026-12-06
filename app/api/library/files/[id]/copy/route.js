@@ -1,6 +1,7 @@
-import { localizedRoute } from '@/lib/server/localizedRoute';
-import { workbenchRoute, readBody } from '@/lib/server/workbench/apiHelpers';
+import { readBody } from '@/lib/server/workbench/apiHelpers';
 import { copyToProject, fileMetadata } from '@/lib/server/files/service';
-function POSTHandler(req, { params }) { return workbenchRoute(req, async userId => Response.json({ file: fileMetadata(await copyToProject(userId, (await params).id, (await readBody(req)).projectId)) })); }
+import { wb } from '@/app/api/_helpers';
 
-export const POST = localizedRoute(POSTHandler);
+export const POST = wb(async (userId, req, ctx) => Response.json({
+  file: fileMetadata(await copyToProject(userId, (await ctx.params).id, (await readBody(req)).projectId)),
+}));

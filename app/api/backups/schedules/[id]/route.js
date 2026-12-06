@@ -1,11 +1,13 @@
-import { localizedRoute } from '@/lib/server/localizedRoute';
 import BackupSchedule from '@/models/BackupSchedule';
-import { workbenchRoute, readBody, requireObjectId } from '@/lib/server/workbench/apiHelpers';
+import { readBody, requireObjectId } from '@/lib/server/workbench/apiHelpers';
 import { saveSchedule, setScheduleEnabled } from '@/lib/server/backups/service';
-function PUTHandler(req, { params }) { return workbenchRoute(req, async userId => Response.json({ schedule: await saveSchedule(userId, await readBody(req), (await params).id) })); }
-function PATCHHandler(req, { params }) { return workbenchRoute(req, async userId => Response.json({ schedule: await setScheduleEnabled(userId, (await params).id, (await readBody(req)).enabled) })); }
-function DELETEHandler(req, { params }) { return workbenchRoute(req, async userId => { const { id } = await params; requireObjectId(id); await BackupSchedule.deleteOne({ _id: id, userId }); return Response.json({ ok: true }); }); }
+import { wb } from '@/app/api/_helpers';
 
-export const PUT = localizedRoute(PUTHandler);
-export const PATCH = localizedRoute(PATCHHandler);
-export const DELETE = localizedRoute(DELETEHandler);
+export const PUT = wb(async (userId, req, ctx) => Response.json({ schedule: await saveSchedule(userId, await readBody(req), (await ctx.params).id) }));
+export const PATCH = wb(async (userId, req, ctx) => Response.json({ schedule: await setScheduleEnabled(userId, (await ctx.params).id, (await readBody(req)).enabled) }));
+export const DELETE = wb(async (userId, _req, ctx) => {
+  const { id } = await ctx.params;
+  requireObjectId(id);
+  await BackupSchedule.deleteOne({ _id: id, userId });
+  return Response.json({ ok: true });
+});

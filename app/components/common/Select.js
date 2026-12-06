@@ -1,231 +1,96 @@
 "use client";
-
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useI18n } from "@/lib/client/i18n";
 import { Check, ChevronDown } from "lucide-react";
+import { useI18n } from "@/lib/client/i18n";
 
 const PANEL_MAX_HEIGHT = 240;
-const VIEWPORT_GAP = 8;
 
-export default function Select({
-  id,
-  value: controlledValue,
-  defaultValue = "",
-  name,
-  required = false,
-  className,
-  onChange,
-  options,
-  disabled = false,
-  size = "md",
-  ariaLabel,
-  'aria-describedby': ariaDescribedBy,
-}) {
+export default function Select({ id, value: controlledValue, defaultValue = "", name, required = false, className, onChange, options, disabled = false, size = "md", ariaLabel, "aria-describedby": ariaDescribedBy }) {
   const { t } = useI18n();
-  const reduceMotion = useReducedMotion();
   const listboxId = useId();
-  const triggerRef = useRef(null);
-  const inputRef = useRef(null);
-  const [localValue, setLocalValue] = useState(defaultValue);
+  const triggerRef = useRef(null), inputRef = useRef(null), panelRef = useRef(null);
+  const [localValue, setLocalValue] = useState(defaultValue), [open, setOpen] = useState(false), [pos, setPos] = useState(null);
   const value = controlledValue === undefined ? localValue : controlledValue;
-  const panelRef = useRef(null);
-  const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState(null);
-
-  const selected = options.find((option) => option.id === value) || null;
+  const selected = options.find((o) => o.id === value) || null;
+  useEffect(() => { inputRef.current?.setCustomValidity(required && (!selected || value === "") ? t("请选择一项", "Choose an option") : ""); }, [required, selected, value, t]);
   useEffect(() => {
-    const input = inputRef.current;
-    input?.setCustomValidity(required && (!selected || value === "") ? t("请选择一项", "Choose an option") : "");
-  }, [required, selected, value, t]);
-  useEffect(() => {
-    const form = inputRef.current?.form;
-    const reset = () => { setLocalValue(defaultValue); setOpen(false); };
+    const form = inputRef.current?.form, reset = () => { setLocalValue(defaultValue); setOpen(false); };
     form?.addEventListener("reset", reset);
     return () => form?.removeEventListener("reset", reset);
   }, [defaultValue]);
-
   const positionPanel = useCallback(() => {
     const rect = triggerRef.current?.getBoundingClientRect();
-    if (rect) {
-      const spaceBelow = window.innerHeight - rect.bottom - VIEWPORT_GAP;
-      const spaceAbove = rect.top - VIEWPORT_GAP;
-      const placement = spaceBelow >= Math.min(PANEL_MAX_HEIGHT, 180) || spaceBelow >= spaceAbove
-        ? "bottom"
-        : "top";
-      setPosition({
-        container: triggerRef.current.closest("dialog") || document.body,
-        left: rect.left,
-        width: rect.width,
-        placement,
-        maxHeight: Math.min(PANEL_MAX_HEIGHT, (placement === "bottom" ? spaceBelow : spaceAbove) - 6),
-        ...(placement === "bottom"
-          ? { top: rect.bottom + 6 }
-          : { bottom: window.innerHeight - rect.top + 6 }),
-      });
-    }
+    if (!rect) return;
+    const below = window.innerHeight - rect.bottom - 8, above = rect.top - 8, bottom = below >= Math.min(PANEL_MAX_HEIGHT, 180) || below >= above;
+    setPos({
+      container: triggerRef.current.closest("dialog") || document.body, left: rect.left, width: rect.width, bottom,
+      maxHeight: Math.min(PANEL_MAX_HEIGHT, (bottom ? below : above) - 6),
+      ...(bottom ? { top: rect.bottom + 6 } : { bottomPx: window.innerHeight - rect.top + 6 }),
+    });
   }, []);
-  const openPanel = () => {
-    if (disabled) return;
-    positionPanel();
-    setOpen(true);
-  };
-
+  const openPanel = () => { if (!disabled) { positionPanel(); setOpen(true); } };
   useLayoutEffect(() => {
-    if (!open) return undefined;
-
-    const target = panelRef.current?.querySelector('[aria-selected="true"]:not([disabled])')
-        || panelRef.current?.querySelector('[role="option"]:not([disabled])');
-    target?.focus({ preventScroll: true });
-
-    const handlePointerDown = (event) => {
-      if (triggerRef.current?.contains(event.target) || panelRef.current?.contains(event.target)) return;
-      setOpen(false);
+    if (!open) return;
+    (panelRef.current?.querySelector('[aria-selected="true"]:not([disabled])') || panelRef.current?.querySelector('[role="option"]:not([disabled])'))?.focus({ preventScroll: true });
+    const onDown = (e) => { if (!triggerRef.current?.contains(e.target) && !panelRef.current?.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); triggerRef.current?.focus(); } };
+    const onScroll = (e) => {
+      if (panelRef.current?.contains(e.target)) return;
+      const r = triggerRef.current?.getBoundingClientRect();
+      if (!r || r.bottom <= 0 || r.top >= window.innerHeight) setOpen(false); else positionPanel();
     };
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-    const handleScroll = (event) => {
-      if (panelRef.current?.contains(event.target)) return;
-      const rect = triggerRef.current?.getBoundingClientRect();
-      if (!rect || rect.bottom <= 0 || rect.top >= window.innerHeight) setOpen(false);
-      else positionPanel();
-    };
-    const handleResize = () => setOpen(false);
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    window.addEventListener("keydown", handleKeyDown, true);
-    window.addEventListener("scroll", handleScroll, true);
-    window.addEventListener("resize", handleResize);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      window.removeEventListener("keydown", handleKeyDown, true);
-      window.removeEventListener("scroll", handleScroll, true);
-      window.removeEventListener("resize", handleResize);
-    };
+    const onResize = () => setOpen(false);
+    const listeners = [[document, "pointerdown", onDown], [window, "keydown", onKey, true], [window, "scroll", onScroll, true], [window, "resize", onResize]];
+    listeners.forEach(([target, ev, fn, cap]) => target.addEventListener(ev, fn, cap));
+    return () => listeners.forEach(([target, ev, fn, cap]) => target.removeEventListener(ev, fn, cap));
   }, [open, positionPanel]);
-
-  const handleTriggerKeyDown = (event) => {
-    if (disabled) return;
-    if (["Enter", " ", "ArrowDown", "ArrowUp"].includes(event.key)) {
-      event.preventDefault();
-      if (!open) openPanel();
-    }
+  const handlePanelKeyDown = (e) => {
+    if (e.key === "Tab") { triggerRef.current?.focus(); setOpen(false); return; }
+    if (!["ArrowDown", "ArrowUp", "Home", "End", "Enter", " "].includes(e.key)) return;
+    e.preventDefault();
+    const btns = [...(panelRef.current?.querySelectorAll('[role="option"]:not([disabled])') || [])];
+    if (!btns.length) return;
+    if (e.key === "Enter" || e.key === " ") { document.activeElement?.click(); return; }
+    const idx = btns.indexOf(document.activeElement);
+    btns[e.key === "Home" ? 0 : e.key === "End" ? btns.length - 1 : e.key === "ArrowDown" ? (idx < 0 ? 0 : (idx + 1) % btns.length) : (idx <= 0 ? btns.length - 1 : idx - 1)]?.focus();
   };
-
-  const handlePanelKeyDown = (event) => {
-    if (event.key === "Tab") {
-      triggerRef.current?.focus();
-      setOpen(false);
-      return;
-    }
-    if (!["ArrowDown", "ArrowUp", "Home", "End", "Enter", " "].includes(event.key)) return;
-    event.preventDefault();
-    const buttons = Array.from(
-      panelRef.current?.querySelectorAll('[role="option"]:not([disabled])') || [],
-    );
-    if (buttons.length === 0) return;
-    if (event.key === "Enter" || event.key === " ") {
-      document.activeElement?.click();
-      return;
-    }
-    const currentIndex = buttons.indexOf(document.activeElement);
-    let nextIndex = currentIndex;
-    if (event.key === "ArrowDown") nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % buttons.length;
-    if (event.key === "ArrowUp") nextIndex = currentIndex <= 0 ? buttons.length - 1 : currentIndex - 1;
-    if (event.key === "Home") nextIndex = 0;
-    if (event.key === "End") nextIndex = buttons.length - 1;
-    buttons[nextIndex]?.focus();
-  };
-
+  const sizeClass = size === "lg" ? "h-11" : size === "sm" ? "h-9" : "h-10";
+  const triggerCls = className || `${sizeClass} w-full rounded-xl border bg-white px-3 text-sm dark:bg-zinc-900 ${open ? "border-primary dark:border-primary" : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-700 dark:hover:border-zinc-600"}`;
   return (
     <>
-      {(name || required) && <input
-        ref={inputRef} name={name} value={value} readOnly={!required} onChange={() => {}}
-        required={required} disabled={disabled} tabIndex={-1} aria-hidden="true"
-        className="sr-only" type="text"
-        onInvalid={event => { event.preventDefault(); triggerRef.current?.focus(); openPanel(); }}
-      />}
+      {(name || required) && <input ref={inputRef} name={name} value={value} readOnly={!required} onChange={() => {}} required={required} disabled={disabled} tabIndex={-1} aria-hidden="true" className="sr-only" type="text" onInvalid={(e) => { e.preventDefault(); triggerRef.current?.focus(); openPanel(); }} />}
       <button
-        ref={triggerRef}
-        id={id}
-        type="button"
-        disabled={disabled}
+        ref={triggerRef} id={id} type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open}
+        aria-controls={open ? listboxId : undefined} aria-label={ariaLabel} aria-describedby={ariaDescribedBy}
         onClick={() => (open ? setOpen(false) : openPanel())}
-        onKeyDown={handleTriggerKeyDown}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? listboxId : undefined}
-        aria-label={ariaLabel}
-        aria-describedby={ariaDescribedBy}
-        className={`focus-ring flex items-center justify-between gap-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${className || `${size === "lg" ? "h-11" : size === "sm" ? "h-9" : "h-10"} w-full rounded-xl border bg-white px-3 text-sm dark:bg-zinc-900 ${open ? "border-primary dark:border-primary" : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-700 dark:hover:border-zinc-600"}`}`}
+        onKeyDown={(e) => { if (!disabled && ["Enter", " ", "ArrowDown", "ArrowUp"].includes(e.key)) { e.preventDefault(); if (!open) openPanel(); } }}
+        className={`focus-ring flex items-center justify-between gap-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${triggerCls}`}
       >
         <span className="truncate">{selected?.label ?? t("请选择", "Select")}</span>
         <ChevronDown className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
       </button>
-
-      {open && position ? createPortal(
-        <AnimatePresence>
-          <motion.ul
-            ref={panelRef}
-            id={listboxId}
-            role="listbox"
-            aria-label={ariaLabel}
-            initial={reduceMotion ? false : { opacity: 0, scale: 0.97, y: position.placement === "bottom" ? -4 : 4 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: position.placement === "bottom" ? -4 : 4 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            style={{
-              position: "fixed",
-              left: position.left,
-              width: position.width,
-              maxHeight: position.maxHeight,
-              transformOrigin: position.placement === "bottom" ? "top" : "bottom",
-              ...(position.placement === "bottom"
-                ? { top: position.top }
-                : { bottom: position.bottom }),
-            }}
-            className="fade-scrollbar z-[80] overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-1 shadow-pop dark:border-zinc-700 dark:bg-zinc-900"
-            onKeyDown={handlePanelKeyDown}
-          >
-            {options.map((option, index) => {
-              const isSelected = option.id === value;
-              return (
-                <li key={String(option.id) || `option-${index}`} role="presentation">
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    disabled={Boolean(option.disabled)}
-                    tabIndex={-1}
-                    onClick={() => {
-                      setLocalValue(option.id);
-                      onChange?.(option.id);
-                      setOpen(false);
-                      triggerRef.current?.focus();
-                    }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                      isSelected
-                        ? "font-medium text-primary"
-                        : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                    }`}
-                  >
-                    <span className="truncate">{option.label}</span>
-                    {isSelected ? <Check className="h-4 w-4 shrink-0" /> : null}
-                  </button>
-                </li>
-              );
-            })}
-          </motion.ul>
-        </AnimatePresence>,
-        position.container,
-      ) : null}
+      {open && pos && createPortal(
+        <ul
+          ref={panelRef} id={listboxId} role="listbox" aria-label={ariaLabel} onKeyDown={handlePanelKeyDown}
+          style={{ position: "fixed", left: pos.left, width: pos.width, maxHeight: pos.maxHeight, "--pop-origin": pos.bottom ? "top" : "bottom", ...(pos.bottom ? { top: pos.top } : { bottom: pos.bottomPx }) }}
+          className="pop-in fade-scrollbar z-[80] overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-1 shadow-pop dark:border-zinc-700 dark:bg-zinc-900"
+        >
+          {options.map((opt, idx) => {
+            const isSel = opt.id === value;
+            return (
+              <li key={String(opt.id) || `option-${idx}`} role="presentation">
+                <button
+                  type="button" role="option" aria-selected={isSel} disabled={Boolean(opt.disabled)} tabIndex={-1}
+                  onClick={() => { setLocalValue(opt.id); onChange?.(opt.id); setOpen(false); triggerRef.current?.focus(); }}
+                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${isSel ? "font-medium text-primary" : "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"}`}
+                ><span className="truncate">{opt.label}</span>{isSel && <Check className="h-4 w-4 shrink-0" />}</button>
+              </li>
+            );
+          })}
+        </ul>,
+        pos.container,
+      )}
     </>
   );
 }

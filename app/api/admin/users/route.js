@@ -1,71 +1,32 @@
-import { localizedRoute } from '@/lib/server/localizedRoute';
 import dbConnect from '@/lib/db';
-import { getUserAccessFlags, requireAdmin } from '@/lib/admin';
+import { getUserAccessFlags } from '@/lib/admin';
 import User from '@/models/User';
 import Conversation from '@/models/Conversation';
-import { forbiddenResponse } from '@/lib/server/api/routeHelpers';
+import { apiRoute, requireAdminUser } from '@/app/api/_helpers';
 
 export const dynamic = 'force-dynamic';
 
-function escapeRegex(input) {
-  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-async function GETHandler(req) {
-  const admin = await requireAdmin(req);
-  if (!admin) {
-    return forbiddenResponse();
-  }
-
+export const GET = apiRoute(async (req) => {
+  await requireAdminUser(req);
   await dbConnect();
-
   const { searchParams } = new URL(req.url);
-  const search = searchParams.get('search')?.trim() || '';
-  const requestedPage = Number.parseInt(searchParams.get('page') || '1', 10);
-  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
-    ? requestedPage
-    : 1;
+  const search = (searchParams.get('search')?.trim() || '').slice(0, 100);
+  const parsed = Number.parseInt(searchParams.get('page') || '1', 10);
+  const page = Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 1;
   const limit = 20;
-  const skip = (page - 1) * limit;
-
-  const safeSearch = search.slice(0, 100);
-  const filter = {};
-  if (safeSearch) filter.email = { $regex: escapeRegex(safeSearch), $options: 'i' };
+  const filter = search ? { email: { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } } : {};
 
   const [users, total] = await Promise.all([
-    User.find(filter)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .select('email createdAt')
-      .lean(),
+    User.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).select('email createdAt').lean(),
     User.countDocuments(filter),
   ]);
-
-  const userIds = users.map(u => u._id);
-  const convCounts = await Conversation.aggregate([
-    { $match: { userId: { $in: userIds } } },
+  const counts = await Conversation.aggregate([
+    { $match: { userId: { $in: users.map((u) => u._id) } } },
     { $group: { _id: '$userId', count: { $sum: 1 } } },
   ]);
-  const countMap = {};
-  for (const c of convCounts) {
-    countMap[c._id.toString()] = c.count;
-  }
-
-  const result = users.map(u => ({
-    ...getUserAccessFlags(u),
-    id: u._id.toString(),
-    email: u.email,
-    createdAt: u.createdAt,
-    conversationCount: countMap[u._id.toString()] || 0,
-  }));
-
+  const countMap = Object.fromEntries(counts.map((c) => [c._id.toString(), c.count]));
   return Response.json({
-    users: result,
-    total,
-    page,
-    totalPages: Math.ceil(total / limit),
+    users: users.map((u) => ({ ...getUserAccessFlags(u), id: u._id.toString(), email: u.email, createdAt: u.createdAt, conversationCount: countMap[u._id.toString()] || 0 })),
+    total, page, totalPages: Math.ceil(total / limit),
   });
-}
-
-export const GET = localizedRoute(GETHandler);
+});

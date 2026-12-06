@@ -44,11 +44,21 @@ export default function VoiceInput({ disabled, onText, onBusyChange, onError }) 
     } catch (error) { if (active.current) onError(error.name === 'NotAllowedError' ? t('请允许使用麦克风后再录音', 'Allow microphone access to record.') : t('无法开始录音，请检查麦克风', 'Could not start recording. Check your microphone.')); finish(); }
   }
   const recording = state === 'recording';
-  return <div className="flex shrink-0 items-center gap-1">
-    <button type="button" disabled={disabled || ['starting', 'transcribing'].includes(state)} onClick={recording ? stop : start} aria-label={recording ? t('结束录音并识别', 'Finish recording and transcribe') : t('语音输入', 'Voice input')} title={recording ? `${seconds}s` : t('语音输入，最长 2 分钟', 'Voice input, up to 2 minutes')} className={`icon-button h-9 w-9 rounded-full disabled:opacity-40 disabled:active:scale-100 ${recording ? 'text-red-600 shadow-[inset_0_0_0_1.5px_currentColor] hover:!text-red-600' : 'hover:!text-primary'}`}>
-      {['starting', 'transcribing'].includes(state) ? <Loader2 size={18} className="animate-spin" /> : recording ? <Square size={17} /> : <Mic size={19} />}
-    </button>
-    {recording && <><span role="status" className="text-xs tabular-nums text-red-600">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span><button type="button" onClick={() => { canceled.current = true; stop(); }} aria-label={t('取消录音', 'Cancel recording')} className="rounded-full p-1 text-zinc-500"><X size={14} /></button></>}
-    {state === 'transcribing' && <span role="status" className="sr-only">{t('正在识别录音…', 'Transcribing recording…')}</span>}
-  </div>;
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      <button
+        type="button" disabled={disabled || ["starting", "transcribing"].includes(state)} onClick={recording ? stop : start}
+        aria-label={recording ? t("结束录音并识别", "Finish recording and transcribe") : t("语音输入", "Voice input")}
+        title={recording ? `${seconds}s` : t("语音输入，最长 2 分钟", "Voice input, up to 2 minutes")}
+        className={`icon-button h-9 w-9 rounded-full disabled:opacity-40 disabled:active:scale-100 ${recording ? "text-red-600 shadow-[inset_0_0_0_1.5px_currentColor] hover:!text-red-600" : "hover:!text-primary"}`}
+      >
+        {["starting", "transcribing"].includes(state) ? <Loader2 size={18} className="animate-spin" /> : recording ? <Square size={17} /> : <Mic size={19} />}
+      </button>
+      {recording && <>
+        <span role="status" className="text-xs tabular-nums text-red-600">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>
+        <button type="button" onClick={() => { canceled.current = true; stop(); }} aria-label={t("取消录音", "Cancel recording")} className="rounded-full p-1 text-zinc-500"><X size={14} /></button>
+      </>}
+      {state === "transcribing" && <span role="status" className="sr-only">{t("正在识别录音…", "Transcribing recording…")}</span>}
+    </div>
+  );
 }

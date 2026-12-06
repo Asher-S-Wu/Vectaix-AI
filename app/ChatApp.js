@@ -1,473 +1,257 @@
 "use client";
-
-import { useI18n } from "@/lib/client/i18n";
-import { usePathname } from 'next/navigation';
-import { animateChange, NavigationScope } from "./components/layout/NavigationMotion";
-import useWorkspaceNavigation from './components/layout/useWorkspaceNavigation';
-import SettingsCenter from './components/settings/SettingsCenter';
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
+import { BarChart3, ChevronDown, Compass, FolderOpen, Menu, Sparkles, SquarePen } from "lucide-react";
+import { useI18n } from "@/lib/client/i18n";
+import { animateChange, NavigationScope, useMotionNavigation } from "./components/layout/NavigationMotion";
+import SettingsCenter from "./components/settings/SettingsCenter";
 import ChatResourcesPanel from "./components/chat/ChatResourcesPanel";
 import ProjectManager from "./components/chat/ProjectManager";
-import { useConversationTasks } from "@/lib/client/hooks/useConversationTasks";
-import { useChatAppActions } from "@/lib/client/chat/chatAppActions";
-import { decorateConversationMessages } from "@/lib/client/chat/conversationMessages";
+import Composer from "./components/chat/Composer";
+import MessageList from "./components/message/MessageList";
+import Sidebar from "./components/layout/Sidebar";
+import TaskNotifications from "./components/common/TaskNotifications";
+import VectaixMascot from "./components/common/VectaixMascot";
+import HelpLink from "./components/common/HelpLink";
+import AuthModal from "./components/modals/AuthModal";
+import { useToast } from "./components/common/ToastProvider";
+import { decorateConversationMessages, useConversationTasks } from "@/lib/client/hooks/useConversationTasks";
 import { useAuthSession } from "@/lib/client/hooks/useAuthSession";
 import { useChatScroll } from "@/lib/client/hooks/useChatScroll";
 import { useUserSettings } from "@/lib/client/hooks/useUserSettings";
+import { apiJson } from "@/lib/client/apiClient";
 import { normalizeWebSearchSettings } from "@/lib/shared/webSearch";
-import { useToast } from "./components/common/ToastProvider";
-import TaskNotifications from "./components/common/TaskNotifications";
-import AuthModal from "./components/modals/AuthModal";
-import ChatLayout from "./components/layout/ChatLayout";
 
 const FONT_SIZE_CLASSES = { small: "text-size-small", medium: "text-size-medium", large: "text-size-large" };
+const sortConvs = (list) => (Array.isArray(list) ? list.slice().sort((a, b) => (Number(Boolean(b?.pinned)) - Number(Boolean(a?.pinned))) || (new Date(b?.updatedAt || 0) - new Date(a?.updatedAt || 0))) : []);
+const startAbort = (ref) => { ref.current?.abort(); return (ref.current = new AbortController()); };
+
 export default function ChatApp({ initialUser }) {
-  const { t, localizeMessage } = useI18n();
-  const toast = useToast();
-  const savedConversationRef = useRef(typeof window !== "undefined" ? window.localStorage.getItem("vrelay-current-conversation") : null);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [conversations, setConversations] = useState([]);
-  const [conversationsReady, setConversationsReady] = useState(false);
-  const [conversationsError, setConversationsError] = useState(false);
-  const [currentConversationId, setCurrentConversationId] = useState(null);
-  const [projects, setProjects] = useState([]);
-  const [activeProjectId, setActiveProjectId] = useState("all");
-  const [showProjects, setShowProjects] = useState(false);
-  const [showResources, setShowResources] = useState(false);
-  const openSettings = (section = "general") => { const query = new URLSearchParams({section}); if (currentConversationId) query.set("conversationId",currentConversationId); if (projectId) query.set("projectId",projectId); navigate(`/settings?${query}`); };
-  const selectedConversation = conversations.find(item => item._id === currentConversationId);
+  const { t, locale, setLocale, localizeMessage } = useI18n();
+  const toast = useToast(), pathname = usePathname(), search = useSearchParams().toString(), parentNav = useMotionNavigation();
+  const savedConvRef = useRef(typeof window !== "undefined" ? window.localStorage.getItem("vrelay-current-conversation") : null);
+  const convLoadRef = useRef(null), convListRef = useRef(null), projReqRef = useRef(null), restoredRef = useRef(false), currentIdRef = useRef(null);
+  const [convList, setConvList] = useState({ items: [], ready: false, error: false }), [currentConversationId, setCurrentConversationId] = useState(null);
+  const [projects, setProjects] = useState([]), [activeProjectId, setActiveProjectId] = useState("all");
+  const [panels, setPanels] = useState({ sidebar: false, projects: false, resources: false });
+  const [messages, setMessages] = useState([]), [loading, setLoading] = useState(false);
+  const [editing, setEditing] = useState({ index: null, content: "", images: [] }), [composerRevision, setComposerRevision] = useState(0);
+  const [view, setView] = useState({ pathname, search, revision: 0 });
+  const { settings, isSettingsReady, assistant, webSearch, setWebSearch, chatSystemPrompt, fontSize, completionSoundVolume, settingsError, fetchSettings, resetSettings, avatar, nickname } = useUserSettings();
+  const selectedConversation = convList.items.find((x) => x._id === currentConversationId);
   const projectId = currentConversationId ? selectedConversation?.projectId || null : activeProjectId === "all" ? null : activeProjectId;
-  const [messages, setMessages] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const {
-    settings,
-    isSettingsReady,
-    assistant,
-    webSearch,
-    setWebSearch,
-    chatSystemPrompt,
-    fontSize,
-    completionSoundVolume,
-    settingsError,
-    fetchSettings,
-    resetSettings,
-    avatar,
-    nickname,
-  } = useUserSettings();
-  const [editingMsgIndex, setEditingMsgIndex] = useState(null);
-  const [editingContent, setEditingContent] = useState("");
-  const [editingImages, setEditingImages] = useState([]);
-  const [composerRevision, setComposerRevision] = useState(0);
-
-  const conversationLoadRef = useRef(null);
-  const conversationsRequestRef = useRef(null);
-  const projectsRequestRef = useRef(null);
-  const hasRestoredConversationRef = useRef(false);
-  const currentConversationIdRef = useRef(null);
-  const isStreaming = messages.some((message) => message?.isStreaming === true);
-  const stopOngoingChatWork = () => {
-    conversationLoadRef.current?.abort();
-    conversationLoadRef.current = null;
-    taskActions.invalidateView();
-    actions.cancelEdit();
-    resetScroll();
-    setLoading(false);
-  };
-
+  const isStreaming = messages.some((m) => m?.isStreaming === true);
+  const cancelEdit = () => setEditing({ index: null, content: "", images: [] });
+  const clearActiveChat = () => { setCurrentConversationId(null); setMessages([]); setComposerRevision((v) => v + 1); };
+  const setPanel = (k, v) => setPanels((cur) => ({ ...cur, [k]: typeof v === "function" ? v(cur[k]) : v }));
+  const stopOngoingChatWork = () => { convLoadRef.current?.abort(); convLoadRef.current = null; taskActions.invalidateView(); cancelEdit(); resetScroll(); setLoading(false); };
   const resetSessionView = () => {
-    conversationsRequestRef.current?.abort();
-    projectsRequestRef.current?.abort();
-    resetSettings();
-    hasRestoredConversationRef.current = false;
-    setConversations([]);
-    setProjects([]);
-    setActiveProjectId("all");
-    setConversationsReady(false);
-    setConversationsError(false);
-    setCurrentConversationId(null);
-    setMessages([]);
-    setShowResources(false);
-    setShowProjects(false);
+    convListRef.current?.abort(); projReqRef.current?.abort(); resetSettings(); restoredRef.current = false;
+    setConvList({ items: [], ready: false, error: false }); setProjects([]); setActiveProjectId("all");
+    setCurrentConversationId(null); setMessages([]); setPanels((p) => ({ ...p, projects: false, resources: false }));
   };
-
-  const handleSessionExpired = () => {
-    resetSessionView();
-    savedConversationRef.current = null;
-  };
-
-  const {
-    user,
-    showAuthModal,
-    authMode,
-    setAuthMode,
-    email,
-    setEmail,
-    password,
-    setPassword,
-    confirmPassword,
-    setConfirmPassword,
-    authLoading,
-    handleAuth,
-    handlePasskeyAuth,
-    handleLogout,
-    handleAuthExpired,
-  } = useAuthSession({
-    initialUser,
-    toast,
-    stopOngoingChatWork,
-    fetchConversations,
-    fetchSettings,
-    onAuthenticated: resetSessionView,
-    onAuthExpired: handleSessionExpired,
+  const auth = useAuthSession({ initialUser, toast, stopOngoingChatWork, fetchConversations, fetchSettings, onAuthenticated: resetSessionView, onAuthExpired: () => { resetSessionView(); savedConvRef.current = null; } });
+  const { user, showAuthModal, handleAuthExpired } = auth;
+  const syncLocation = useEffectEvent((fromHistory = false) => {
+    const url = new URL(window.location.href);
+    if (!["/", "/settings", "/help"].includes(url.pathname) || (url.pathname === view.pathname && url.searchParams.toString() === view.search)) return;
+    const update = () => setView((cur) => ({ pathname: url.pathname, search: url.searchParams.toString(), revision: cur.revision + Number(fromHistory) }));
+    if (fromHistory) animateChange(update, "workspace"); else update();
   });
-  const { view, navigate } = useWorkspaceNavigation(user);
-  const helpOpen = usePathname() === '/help';
-  const settingsOpen = view.pathname === '/settings' && !helpOpen && Boolean(user) && !showAuthModal;
-  const settingsParams = new URLSearchParams(view.search);
-  const returnTo = ['/', '/media', '/media/image', '/media/audio'].includes(settingsParams.get('returnTo')) ? settingsParams.get('returnTo') : '/';
-  const previousView = useRef(view.pathname);
-  useEffect(() => {
-    if (previousView.current === '/settings' && view.pathname === '/' && user) void fetchSettings();
-    previousView.current = view.pathname;
-  }, [view.pathname, user, fetchSettings]);
-  useEffect(() => {
-    document.title = helpOpen ? t('帮助文档 · Vectaix AI', 'Help docs · Vectaix AI') : view.pathname === '/settings' ? t('设置 · Vectaix AI', 'Settings · Vectaix AI') : t('Vectaix AI · AI 工作助手', 'Vectaix AI · AI workspace');
-  }, [view.pathname, helpOpen, t]);
-
-  const {
-    chatEndRef, messageListRef, resetScroll, showScrollButton,
-    handleMessageListScroll, scrollToBottom,
-  } = useChatScroll({ messages, isStreaming, active: Boolean(user) && !showAuthModal && !settingsOpen && !helpOpen });
-
-  useEffect(() => {
-    currentConversationIdRef.current = currentConversationId;
-    if (typeof window === "undefined") return;
-    if (currentConversationId) {
-      window.localStorage.setItem("vrelay-current-conversation", currentConversationId);
-      return;
-    }
-    window.localStorage.removeItem("vrelay-current-conversation");
-  }, [currentConversationId]);
-
-  useEffect(() => {
-    return () => {
-      conversationLoadRef.current?.abort();
-      conversationsRequestRef.current?.abort();
-      projectsRequestRef.current?.abort();
-    };
-  }, []);
-
-  const sortConversations = (list) => {
-    if (!Array.isArray(list)) return [];
-    return list.slice().sort((a, b) => {
-      const ap = a?.pinned ? 1 : 0;
-      const bp = b?.pinned ? 1 : 0;
-      if (ap !== bp) return bp - ap;
-
-      const at = new Date(a?.updatedAt || 0).getTime();
-      const bt = new Date(b?.updatedAt || 0).getTime();
-      return bt - at;
-    });
+  useEffect(() => { syncLocation(); }, [pathname, search]);
+  useEffect(() => { const onPop = () => syncLocation(true); window.addEventListener("popstate", onPop); return () => window.removeEventListener("popstate", onPop); }, []);
+  const navigate = (href, options) => {
+    const target = new URL(href, window.location.href);
+    if (!user || pathname === "/help" || target.origin !== window.location.origin || !["/", "/settings"].includes(target.pathname)) { parentNav.navigate(href, options); return; }
+    if ((target.pathname === "/settings" && target.searchParams.get("section") === "admin" && !user.isAdmin) || target.href === window.location.href) return;
+    animateChange(() => { window.history.pushState(null, "", target); setView((cur) => ({ pathname: target.pathname, search: target.searchParams.toString(), revision: cur.revision + 1 })); }, "workspace");
   };
-
+  const openSettings = (section = "general") => navigate(`/settings?${new URLSearchParams({ section, ...(currentConversationId ? { conversationId: currentConversationId } : {}), ...(projectId ? { projectId } : {}) })}`);
+  const helpOpen = pathname === "/help", settingsOpen = view.pathname === "/settings" && !helpOpen && Boolean(user) && !showAuthModal;
+  const settingsParams = new URLSearchParams(view.search);
+  const returnTo = ["/", "/media", "/media/image", "/media/audio"].includes(settingsParams.get("returnTo")) ? settingsParams.get("returnTo") : "/";
+  const prevViewRef = useRef(view.pathname);
+  useEffect(() => { if (prevViewRef.current === "/settings" && view.pathname === "/" && user) void fetchSettings(); prevViewRef.current = view.pathname; }, [view.pathname, user, fetchSettings]);
+  useEffect(() => { document.title = helpOpen ? t("帮助文档 · Vectaix AI", "Help docs · Vectaix AI") : view.pathname === "/settings" ? t("设置 · Vectaix AI", "Settings · Vectaix AI") : t("Vectaix AI · AI 工作助手", "Vectaix AI · AI workspace"); }, [view.pathname, helpOpen, t]);
+  const { chatEndRef, messageListRef, resetScroll, showScrollButton, handleMessageListScroll, scrollToBottom } = useChatScroll({ messages, isStreaming, active: Boolean(user) && !showAuthModal && !settingsOpen && !helpOpen });
+  useEffect(() => {
+    currentIdRef.current = currentConversationId;
+    if (typeof window === "undefined") return;
+    if (currentConversationId) window.localStorage.setItem("vrelay-current-conversation", currentConversationId);
+    else window.localStorage.removeItem("vrelay-current-conversation");
+  }, [currentConversationId]);
+  useEffect(() => () => { convLoadRef.current?.abort(); convListRef.current?.abort(); projReqRef.current?.abort(); }, []);
+  useEffect(() => {
+    if (!panels.sidebar) return;
+    const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented && window.innerWidth < 768) setPanel("sidebar", false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [panels.sidebar]);
   async function fetchConversations() {
-    conversationsRequestRef.current?.abort();
-    const controller = new AbortController();
-    conversationsRequestRef.current = controller;
+    const c = startAbort(convListRef);
     try {
-      const res = await fetch("/api/conversations", { signal: controller.signal });
-      if (controller.signal.aborted) return;
-      if (res.status === 401) {
-        handleAuthExpired();
-        return;
-      }
-      let data = null;
-      try {
-        data = await res.json();
-      } catch {
-        data = null;
-      }
-      if (controller.signal.aborted) return;
-      if (!res.ok) throw new Error("conversations fetch failed");
-      setConversationsError(false);
-      const nextConversations = sortConversations(data?.conversations || []);
-      setConversations(nextConversations);
-      if (currentConversationIdRef.current && !nextConversations.some((conv) => conv._id === currentConversationIdRef.current)) {
-        setCurrentConversationId(null);
-        setMessages([]);
-        setComposerRevision(value => value + 1);
-      }
-    } catch {
-      if (controller.signal.aborted) return;
-      setConversationsError(true);
+      const data = await apiJson("/api/conversations", { signal: c.signal });
+      if (c.signal.aborted) return;
+      const next = sortConvs(data?.conversations || []);
+      setConvList({ items: next, ready: true, error: false });
+      if (currentIdRef.current && !next.some((x) => x._id === currentIdRef.current)) clearActiveChat();
+    } catch (err) {
+      if (c.signal.aborted) return;
+      if (err.status === 401) { handleAuthExpired(); return; }
+      setConvList((cur) => ({ ...cur, ready: true, error: true }));
     }
-    setConversationsReady(true);
   }
-
   async function fetchProjects() {
-    projectsRequestRef.current?.abort();
-    const controller = new AbortController();
-    projectsRequestRef.current = controller;
+    const c = startAbort(projReqRef);
     try {
-      const response = await fetch("/api/projects", { cache: "no-store", signal: controller.signal });
-      const data = await response.json();
-      if (controller.signal.aborted) return;
-      if (!response.ok) throw new Error(data.error || t("加载项目失败", "Could not load projects"));
+      const data = await apiJson("/api/projects", { cache: "no-store", signal: c.signal });
+      if (c.signal.aborted) return;
       setProjects(data.projects);
-      setActiveProjectId(previous => previous && previous !== "all" && !data.projects.some(project => project._id === previous) ? "all" : previous);
-    } catch (error) { if (!controller.signal.aborted) toast.error(localizeMessage(error.message)); }
+      setActiveProjectId((prev) => (prev && prev !== "all" && !data.projects.some((p) => p._id === prev) ? "all" : prev));
+    } catch (err) { if (!c.signal.aborted) toast.error(localizeMessage(err.message)); }
   }
   const refreshProjects = useEffectEvent(fetchProjects);
-  useEffect(() => {
-    if (!user) return;
-    const timer = setTimeout(() => refreshProjects(), 0);
-    return () => clearTimeout(timer);
-  }, [user]);
-
-  const taskActions = useConversationTasks({
-    user, conversationId: currentConversationId, projectId, webSearch, chatSystemPrompt, settingsReady: isSettingsReady,
-    paused: loading,
-    setMessages, setCurrentConversationId, onActivity: fetchConversations,
-    onAuthExpired: handleAuthExpired, toast, completionSoundVolume,
-  });
+  useEffect(() => { if (!user) return; const timer = setTimeout(refreshProjects, 0); return () => clearTimeout(timer); }, [user]);
+  const taskActions = useConversationTasks({ user, conversationId: currentConversationId, projectId, webSearch, chatSystemPrompt, settingsReady: isSettingsReady, paused: loading, setMessages, setCurrentConversationId, onActivity: fetchConversations, onAuthExpired: handleAuthExpired, toast, completionSoundVolume });
   const busy = loading || taskActions.submitting || isStreaming;
-
-  const actions = useChatAppActions({
-    messages, loading: busy,
-    setEditingMsgIndex, setEditingContent, setEditingImages,
-  });
-
-  const getMessageAttachments = (message) => (message?.parts || []).flatMap(part => {
-    const file = part.inlineData || part.fileData;
-    return file?.fileId ? [{ fileId: file.fileId, isImage: Boolean(part.inlineData) }] : [];
-  });
-  const regenerateMessage = async (index) => {
+  const startEdit = (index, msg) => {
     if (busy) return;
-    const previous = messages[index - 1];
-    if (previous?.role !== "user") return;
-    await taskActions.send({ text: previous.content, attachments: getMessageAttachments(previous), replaceFromMessageId: previous.id });
+    const text = (typeof msg?.content === "string" && msg.content.trim()) || (Array.isArray(msg?.parts) ? msg.parts.map((p) => (typeof p?.text === "string" ? p.text.trim() : "")).filter(Boolean).join("\n\n").trim() : "");
+    const images = (Array.isArray(msg?.parts) ? msg.parts : []).filter((p) => p?.inlineData?.fileId || p?.fileData?.fileId).map((p, idx) => ({ id: `existing-${(p.inlineData || p.fileData).fileId}-${idx}`, fileId: (p.inlineData || p.fileData).fileId, preview: p.inlineData?.url, file: p.fileData }));
+    setEditing({ index, content: text, images });
   };
-  const submitEditedMessage = async () => {
-    if (busy || editingMsgIndex === null) return;
-    const message = messages[editingMsgIndex];
-    const attachments = editingImages.map(file => ({ fileId: file.fileId }));
-    if (await taskActions.send({ text: editingContent, attachments, replaceFromMessageId: message.id })) actions.cancelEdit();
+  const regenerateMessage = async (index) => {
+    const prev = messages[index - 1];
+    if (busy || prev?.role !== "user") return;
+    const attachments = (prev.parts || []).flatMap((p) => { const f = p.inlineData || p.fileData; return f?.fileId ? [{ fileId: f.fileId, isImage: Boolean(p.inlineData) }] : []; });
+    await taskActions.send({ text: prev.content, attachments, replaceFromMessageId: prev.id });
   };
-  const removeMessage = (index) => {
-    if (!busy && messages[index]?.id) taskActions.deleteMessage(messages[index].id);
-  };
-  const moveConversation = async (id, nextProjectId) => {
-    try {
-      const response = await fetch(`/api/conversations/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: nextProjectId }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || t("移动对话失败", "Could not move the chat"));
-      await fetchConversations();
-      if (id === currentConversationId) setActiveProjectId(nextProjectId);
-    } catch (error) { toast.error(localizeMessage(error.message)); }
-  };
-
-  const startNewChat = () => {
-    stopOngoingChatWork();
-    setCurrentConversationId(null);
-    setMessages([]);
-    setComposerRevision(value => value + 1);
-    if (window.innerWidth < 768) setSidebarOpen(false);
-  };
-
-  const loadConversation = async (id, options = {}) => {
-    const silent = options?.silent === true;
-    conversationLoadRef.current?.abort();
+  const submitEditedMessage = async () => { if (!busy && editing.index !== null && await taskActions.send({ text: editing.content, attachments: editing.images.map((f) => ({ fileId: f.fileId })), replaceFromMessageId: messages[editing.index].id })) cancelEdit(); };
+  const startNewChat = () => { stopOngoingChatWork(); clearActiveChat(); if (window.innerWidth < 768) setPanel("sidebar", false); };
+  const deleteMessageAt = (i) => { if (!busy && messages[i]?.id) taskActions.deleteMessage(messages[i].id); };
+  const loadConversation = async (id, { silent = false } = {}) => {
     taskActions.invalidateView();
-    const controller = new AbortController();
-    conversationLoadRef.current = controller;
+    const c = startAbort(convLoadRef);
     setLoading(true);
-    if (!silent) {
-      if (window.innerWidth < 768) setSidebarOpen(false);
-    }
+    if (!silent && window.innerWidth < 768) setPanel("sidebar", false);
     try {
-      const res = await fetch(`/api/conversations/${id}`, { cache: "no-store", signal: controller.signal });
-      if (controller.signal.aborted) return;
-      if (res.status === 401) {
-        handleAuthExpired();
-        throw new Error(t("登录已过期，请重新登录", "Your session has expired. Please sign in again."));
-      }
-      const data = await res.json();
-      if (controller.signal.aborted) return;
-      if (res.status === 404) {
-        setConversations((prev) => prev.filter((conv) => conv._id !== id));
-        if (currentConversationIdRef.current === id) {
-          actions.cancelEdit();
-          setCurrentConversationId(null);
-          setMessages([]);
-          setComposerRevision(value => value + 1);
-        }
-      }
-      if (!res.ok) throw new Error(data?.error || t("加载对话失败", "Could not load the chat"));
-      if (data.conversation) {
-        const conversation = data.conversation;
-        actions.cancelEdit();
-        resetScroll();
-        setMessages(decorateConversationMessages(conversation.messages));
-        setCurrentConversationId(id);
-        if (!silent) setComposerRevision(value => value + 1);
-
-        setWebSearch(normalizeWebSearchSettings(conversation.settings?.webSearch, { defaultEnabled: true }));
-      }
+      const data = await apiJson(`/api/conversations/${id}`, { cache: "no-store", signal: c.signal });
+      if (c.signal.aborted || !data.conversation) return;
+      cancelEdit(); resetScroll();
+      setMessages(decorateConversationMessages(data.conversation.messages));
+      setCurrentConversationId(id);
+      if (!silent) setComposerRevision((v) => v + 1);
+      setWebSearch(normalizeWebSearchSettings(data.conversation.settings?.webSearch, { defaultEnabled: true }));
     } catch (e) {
-      if (!controller.signal.aborted && !silent) {
-        toast.error(["加载对话失败：{error}", "Could not load the chat: {error}", { error: localizeMessage(e?.message) }]);
-      }
-    } finally {
-      if (conversationLoadRef.current === controller) {
-        conversationLoadRef.current = null;
-        setLoading(false);
-      }
-    }
+      if (c.signal.aborted) return;
+      if (e.status === 401) handleAuthExpired();
+      if (e.status === 404) { setConvList((cur) => ({ ...cur, items: cur.items.filter((x) => x._id !== id) })); if (currentIdRef.current === id) { cancelEdit(); clearActiveChat(); } }
+      if (!silent) toast.error(["加载对话失败：{error}", "Could not load the chat: {error}", { error: localizeMessage(e?.message) }]);
+    } finally { if (convLoadRef.current === c) { convLoadRef.current = null; setLoading(false); } }
   };
-
-  const restoreConversation = useEffectEvent((id) => {
-    loadConversation(id, { silent: true });
-  });
-
+  const restoreConv = useEffectEvent((id) => loadConversation(id, { silent: true }));
   useEffect(() => {
-    if (!user || !isSettingsReady || hasRestoredConversationRef.current || conversations.length === 0) return;
-    hasRestoredConversationRef.current = true;
-    const savedConversationId = savedConversationRef.current;
-    if (!savedConversationId) return;
-    const exists = conversations.some((conversation) => conversation?._id === savedConversationId);
-    if (!exists) return;
-    const timer = setTimeout(() => restoreConversation(savedConversationId), 0);
+    if (!user || !isSettingsReady || restoredRef.current || !convList.items.length) return;
+    restoredRef.current = true;
+    const saved = savedConvRef.current;
+    if (!saved || !convList.items.some((c) => c?._id === saved)) return;
+    const timer = setTimeout(() => restoreConv(saved), 0);
     return () => clearTimeout(timer);
-  }, [conversations, isSettingsReady, user]);
-
+  }, [convList.items, isSettingsReady, user]);
   const deleteConversation = async (id, e) => {
     e?.stopPropagation?.();
     try {
-      const res = await fetch(`/api/conversations/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("delete failed");
-      setConversations((prev) => prev.filter((c) => c._id !== id));
-      if (currentConversationIdRef.current === id) {
-        stopOngoingChatWork();
-        setCurrentConversationId(null);
-        setMessages([]);
-        setComposerRevision(value => value + 1);
-      }
-    } catch {
-      toast.error(["删除对话失败，请重试", "Could not delete the chat. Please try again."]);
-    }
+      await apiJson(`/api/conversations/${id}`, { method: "DELETE" });
+      setConvList((cur) => ({ ...cur, items: cur.items.filter((c) => c._id !== id) }));
+      if (currentIdRef.current === id) { stopOngoingChatWork(); clearActiveChat(); }
+    } catch { toast.error(["删除对话失败，请重试", "Could not delete the chat. Please try again."]); }
   };
-
-  const renameConversation = async (id, newTitle) => {
-    try {
-      const res = await fetch(`/api/conversations/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: newTitle }),
-      });
-      if (!res.ok) throw new Error("rename failed");
-      setConversations((prev) =>
-        prev.map((c) => (c._id === id ? { ...c, title: newTitle } : c))
-      );
-    } catch {
-      toast.error(["重命名失败，请重试", "Could not rename the chat. Please try again."]);
-    }
+  const updateConversation = async (id, body, onSuccess, errMsg) => {
+    try { await apiJson(`/api/conversations/${id}`, { method: "PUT", body }); await onSuccess(); }
+    catch (err) { toast.error(errMsg || localizeMessage(err.message)); }
   };
-
-  const togglePinConversation = async (id, nextPinned) => {
-    try {
-      const res = await fetch(`/api/conversations/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pinned: nextPinned }),
-      });
-      if (!res.ok) throw new Error("pin failed");
-      setConversations((prev) => {
-        const next = prev.map((c) =>
-          c._id === id ? { ...c, pinned: nextPinned, updatedAt: new Date().toISOString() } : c
-        );
-        return sortConversations(next);
-      });
-    } catch {
-      toast.error(["操作失败，请重试", "The action failed. Please try again."]);
-    }
-  };
-
+  const isHome = messages.length === 0 && !loading;
+  const visibleConversations = convList.items.filter((item) => activeProjectId === "all" || (item.projectId || null) === activeProjectId);
+  const projectName = projects.find((item) => item._id === projectId)?.name;
+  const starterPrompts = [
+    [Compass, t("调研一个主题", "Research a topic"), t("帮我调研一个主题，查找可靠来源，比较不同观点，整理成一份有出处的报告。先问我想研究什么。", "Help me research a topic, find reliable sources, compare different perspectives, and write a report with citations. Start by asking what I want to research.")],
+    [BarChart3, t("分析文件和数据", "Analyze files and data"), t("帮我分析资料、提取关键数据，再制作一份可下载的报告或表格。先告诉我需要提供哪些资料。", "Help me analyze files, extract the key data, and create a downloadable report or spreadsheet. Start by telling me which files to provide.")],
+    [Sparkles, t("起草一份文稿", "Draft a document"), t("帮我起草一份文稿。先问我主题、读者和用途，再确定大纲并撰写初稿。", "Help me draft a document. Ask about the topic, audience, and purpose, then create an outline and a first draft.")],
+  ];
   return (
     <NavigationScope navigate={navigate}>
       {showAuthModal ? (
-        <AuthModal authMode={authMode} email={email} password={password} confirmPassword={confirmPassword} onEmailChange={setEmail} onPasswordChange={setPassword} onConfirmPasswordChange={setConfirmPassword} onSubmit={handleAuth} onPasskey={handlePasskeyAuth} onToggleMode={() => setAuthMode((m) => (m === "login" ? "register" : "login"))} loading={authLoading} />
+        <AuthModal authMode={auth.authMode} email={auth.email} password={auth.password} confirmPassword={auth.confirmPassword} onEmailChange={auth.setEmail} onPasswordChange={auth.setPassword} onConfirmPasswordChange={auth.setConfirmPassword} onSubmit={auth.handleAuth} onPasskey={auth.handlePasskeyAuth} onToggleMode={() => auth.setAuthMode((m) => (m === "login" ? "register" : "login"))} loading={auth.authLoading} />
       ) : (
         <div className="h-full" hidden={settingsOpen || helpOpen} inert={settingsOpen || helpOpen}>
-        <ChatLayout
-          resourcesPanel={<ChatResourcesPanel open={showResources} onClose={() => animateChange(() => setShowResources(false), "resources")} conversationId={currentConversationId} projectId={projectId} tasks={taskActions.tasks} messages={messages} />}
-          user={user}
-          assistant={assistant}
-          isSettingsReady={isSettingsReady}
-          settingsError={settingsError}
-          onRetrySettings={fetchSettings}
-          nickname={nickname}
-          sidebarOpen={sidebarOpen}
-          conversations={conversations.filter(item => activeProjectId === "all" || (item.projectId || null) === activeProjectId)}
-          projects={projects}
-          activeProjectId={activeProjectId}
-          onSelectProject={(id) => { setActiveProjectId(id); startNewChat(); }}
-          onManageProjects={() => setShowProjects(true)}
-          onMoveConversation={moveConversation}
-          onOpenResources={() => animateChange(() => setShowResources(true), "resources")}
-          projectName={projects.find(item => item._id === projectId)?.name}
-          tasks={taskActions.tasks}
-          conversationsReady={conversationsReady}
-          conversationsError={conversationsError}
-          onRetryConversations={fetchConversations}
-          currentConversationId={currentConversationId}
-          onStartNewChat={startNewChat}
-          onLoadConversation={loadConversation}
-          onDeleteConversation={deleteConversation}
-          onRenameConversation={renameConversation}
-          onTogglePinConversation={togglePinConversation}
-          onOpenProfile={() => {
-            setSidebarOpen(false);
-            openSettings("general");
-          }}
-          onLogout={handleLogout}
-          onCloseSidebar={() => setSidebarOpen(false)}
-          onToggleSidebar={() => setSidebarOpen((v) => !v)}
-          messages={messages}
-          loading={loading}
-          chatEndRef={chatEndRef}
-          messageListRef={messageListRef}
-          onMessageListScroll={handleMessageListScroll}
-          showScrollButton={showScrollButton}
-          onScrollToBottom={scrollToBottom}
-          editingMsgIndex={editingMsgIndex}
-          editingContent={editingContent}
-          editingImages={editingImages}
-          fontSizeClass={FONT_SIZE_CLASSES[fontSize]}
-          onEditingContentChange={setEditingContent}
-          onEditingImageRemove={actions.onEditingImageRemove}
-          onCancelEdit={actions.cancelEdit}
-          onSubmitEdit={submitEditedMessage}
-          onCopy={actions.copyMessage}
-          onDeleteModelMessage={removeMessage}
-          onDeleteUserMessage={removeMessage}
-          onRegenerateModelMessage={regenerateMessage}
-          onStartEdit={actions.startEdit}
-          userAvatar={avatar}
-          composerProps={{
-            scopeKey: composerRevision,
-            loading: busy || !isSettingsReady,
-            isStreaming,
-            isWaitingForAI: false,
-            onSend: taskActions.send,
-            onStop: taskActions.stop,
-          }}
-        />
+          <div className="app-root app-shell flex overflow-hidden">
+            <Sidebar
+              projects={projects} activeProjectId={activeProjectId} isOpen={panels.sidebar} conversations={visibleConversations} conversationsReady={convList.ready} conversationsError={convList.error}
+              onRetryConversations={fetchConversations} currentConversationId={currentConversationId} user={user} avatar={avatar} nickname={nickname} profileReady={isSettingsReady}
+              onSelectProject={(id) => { setActiveProjectId(id); startNewChat(); }} onManageProjects={() => setPanel("projects", true)} onStartNewChat={startNewChat} onLoadConversation={loadConversation} onDeleteConversation={deleteConversation}
+              onMoveConversation={(id, nextProj) => updateConversation(id, { projectId: nextProj }, async () => { await fetchConversations(); if (id === currentConversationId) setActiveProjectId(nextProj); })}
+              onRenameConversation={(id, title) => updateConversation(id, { title }, () => setConvList((cur) => ({ ...cur, items: cur.items.map((c) => (c._id === id ? { ...c, title } : c)) })), ["重命名失败，请重试", "Could not rename the chat. Please try again."])}
+              onTogglePinConversation={(id, pinned) => updateConversation(id, { pinned }, () => setConvList((cur) => ({ ...cur, items: sortConvs(cur.items.map((c) => (c._id === id ? { ...c, pinned, updatedAt: new Date().toISOString() } : c))) })), ["操作失败，请重试", "The action failed. Please try again."])}
+              onOpenProfile={() => { setPanel("sidebar", false); openSettings("general"); }} onLogout={auth.handleLogout} onClose={() => setPanel("sidebar", false)}
+            />
+            <AnimatePresence>{panels.sidebar && <motion.button key="sidebar-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} onClick={() => setPanel("sidebar", false)} type="button" aria-label={t("收起对话列表", "Close chat list")} tabIndex={-1} className="fixed inset-0 z-[45] bg-black/30 dark:bg-black/60 md:hidden" />}</AnimatePresence>
+            <div style={{ viewTransitionName: "workspace-content" }} className="app-panel relative flex min-w-0 flex-1 flex-col overflow-hidden">
+              <header className={`z-40 flex min-h-14 items-center gap-1 border-b px-2 py-1.5 transition-colors duration-300 sm:px-4 ${!isHome ? "border-zinc-200" : "border-transparent"}`}>
+                <button onClick={() => setPanel("sidebar", (v) => !v)} type="button" aria-label={panels.sidebar ? t("收起对话列表", "Close chat list") : t("打开对话列表", "Open chat list")} aria-expanded={panels.sidebar} className="icon-button shrink-0 p-2 md:hidden"><Menu size={20} /></button>
+                {!isHome && <VectaixMascot variant="chat" busy={loading || isStreaming} size={30} className="rise-in" />}
+                {!isHome ? <h1 key={selectedConversation?.title} className="rise-in min-w-0 flex-1 truncate px-1 text-sm font-medium text-zinc-800 sm:px-0">{selectedConversation?.title || t("新任务", "New task")}</h1> : <span className="flex-1" />}
+                <div className="flex shrink-0 items-center sm:gap-1">
+                  {user?.id && <HelpLink />}
+                  <button type="button" onClick={() => setLocale(locale === "zh" ? "en" : "zh")} lang={locale === "zh" ? "en" : "zh"} aria-label={t("切换为 English", "Switch to 中文")} className="icon-button min-h-10 px-2 text-xs font-medium">{locale === "zh" ? "English" : "中文"}</button>
+                  <button type="button" onClick={() => animateChange(() => setPanel("resources", true), "resources")} className="icon-button min-h-10 gap-1.5 px-2 text-sm" aria-label={projectName ? t("{project}：资料与成果", "{project}: files and results", { project: projectName }) : t("资料与成果", "Files and results")}><FolderOpen size={18} /><span className="hidden max-w-28 truncate sm:inline">{projectName || t("资料", "Files")}</span></button>
+                  <button onClick={startNewChat} type="button" aria-label={t("新任务", "New task")} className="icon-button min-h-10 px-2 md:hidden"><SquarePen size={19} /></button>
+                </div>
+              </header>
+              <main className="chat-main" data-home={isHome || undefined}>
+                <MessageList
+                  home={isHome} tasks={taskActions.tasks} messages={messages} loading={loading} chatEndRef={chatEndRef} listRef={messageListRef} onScroll={handleMessageListScroll}
+                  editingMsgIndex={editing.index} editingContent={editing.content} editingImages={editing.images} fontSizeClass={FONT_SIZE_CLASSES[fontSize]}
+                  onEditingContentChange={(content) => setEditing((cur) => ({ ...cur, content }))} onEditingImageRemove={(imgId) => setEditing((cur) => ({ ...cur, images: cur.images.filter((x) => x.id !== imgId) }))}
+                  onCancelEdit={cancelEdit} onSubmitEdit={submitEditedMessage} onCopy={(text) => navigator.clipboard.writeText(text)}
+                  onDeleteModelMessage={deleteMessageAt} onDeleteUserMessage={deleteMessageAt} onRegenerateModelMessage={regenerateMessage} onStartEdit={startEdit}
+                  userAvatar={avatar} userNickname={nickname} assistant={assistant}
+                />
+                <div className="composer-wrapper safe-bottom relative z-20 px-4 pt-2">
+                  <AnimatePresence>
+                    {showScrollButton && (
+                      <motion.button
+                        initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.16 }}
+                        onClick={scrollToBottom} style={{ x: "-50%" }} type="button" aria-label={t("滚动到底部", "Scroll to bottom")}
+                        className="absolute bottom-full left-1/2 z-30 mb-2 flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-500 shadow-pop transition-colors hover:text-primary dark:border-zinc-700"
+                      ><ChevronDown size={22} /></motion.button>
+                    )}
+                  </AnimatePresence>
+                  {settingsError && (
+                    <div role="alert" className="mx-auto mb-2 flex max-w-4xl items-center justify-between gap-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">
+                      <span>{t("设置加载失败：{error}", "Could not load settings: {error}", { error: localizeMessage(settingsError) })}</span>
+                      <button type="button" onClick={fetchSettings} className="shrink-0 rounded-lg px-3 py-1.5 font-medium hover:bg-red-100 dark:hover:bg-red-900/40">{t("重新加载设置", "Reload settings")}</button>
+                    </div>
+                  )}
+                  <Composer scopeKey={composerRevision} loading={busy || !isSettingsReady} isStreaming={isStreaming} isWaitingForAI={false} onSend={taskActions.send} onStop={taskActions.stop} />
+                </div>
+                <div className="home-tray">
+                  {isHome && (
+                    <div role="group" aria-label={t("从这些任务开始", "Start with one of these")} className="starter-prompts">
+                      {starterPrompts.map(([Icon, title, desc], i) => <button type="button" key={title} disabled={busy || !isSettingsReady} title={desc} onClick={() => taskActions.send({ text: desc, attachments: [] })} style={{ "--i": i }} className="starter-prompt"><Icon size={15} strokeWidth={1.7} />{title}</button>)}
+                    </div>
+                  )}
+                </div>
+              </main>
+            </div>
+            <ChatResourcesPanel open={panels.resources} onClose={() => animateChange(() => setPanel("resources", false), "resources")} conversationId={currentConversationId} projectId={projectId} tasks={taskActions.tasks} messages={messages} />
+          </div>
         </div>
       )}
-      {settingsOpen && <SettingsCenter key={view.revision} user={{ ...user, userId: user.id }} initialSection={settingsParams.get('section') || 'general'} initialAdminSection={settingsParams.get('adminSection') || 'models'} initialSettings={settings} conversationId={settingsParams.get('conversationId')} projectId={settingsParams.get('projectId')} returnTo={returnTo} />}
+      {settingsOpen && <SettingsCenter key={view.revision} user={{ ...user, userId: user.id }} initialSection={settingsParams.get("section") || "general"} initialAdminSection={settingsParams.get("adminSection") || "models"} initialSettings={settings} conversationId={settingsParams.get("conversationId")} projectId={settingsParams.get("projectId")} returnTo={returnTo} />}
       {!showAuthModal && <>
         <TaskNotifications userId={settings ? user?.id : null} />
-        <ProjectManager open={showProjects} onClose={() => setShowProjects(false)} projects={projects} onChanged={async () => { await fetchProjects(); await fetchConversations(); }} onSelectProject={(id) => { setActiveProjectId(id); startNewChat(); }} />
+        <ProjectManager open={panels.projects} onClose={() => setPanel("projects", false)} projects={projects} onChanged={async () => { await fetchProjects(); await fetchConversations(); }} onSelectProject={(id) => { setActiveProjectId(id); startNewChat(); }} />
       </>}
     </NavigationScope>
   );

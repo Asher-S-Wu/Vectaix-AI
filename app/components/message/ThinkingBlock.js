@@ -1,542 +1,130 @@
 "use client";
-
 import { useI18n } from "@/lib/client/i18n";
-
+import { translate } from "@/lib/shared/i18n.mjs";
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, ChevronUp, FileScan, Lightbulb, Loader2, Paintbrush, Scale, Search, Terminal, Zap } from "lucide-react";
 import Markdown from "../common/Markdown";
 import { LoadingSweepText, ToolRunPreview, hasToolRunPreview } from "./MessageListHelpers";
-import {
-  SplitStatusText,
-  StepStatusText,
-  getDisplayHostname,
-  normalizeTimeline,
-  getTimelineToolLabel,
-} from "./thinkingBlockUtils";
 
-export default function ThinkingBlock({
-  thought,
-  isStreaming,
-  isSearching,
-  searchError,
-  timeline,
-  tools,
-  bodyText,
-  showThoughtDetails = true,
-}) {
+const TOOL_LABELS = {
+  update_plan: ["更新计划", "Update plan"], save_progress: ["保存进度", "Save progress"], list_documents: ["查看项目资料", "List project files"], read_document: ["阅读资料", "Read document"],
+  list_library: ["查看文件库", "Browse file library"], read_file: ["读取文件", "Read file"], edit_file: ["编辑文件", "Edit file"], load_skill: ["读取技能", "Read skill"],
+  read_skill_file: ["读取技能资料", "Read skill file"], read_skill_image: ["查看技能图片", "View skill image"], deepseek_web_search: ["搜索资料", "Search the web"], deepseek_read_url: ["阅读网页", "Read web page"],
+  deepseek_search: ["搜索资料", "Search the web"], deepseek_fetch: ["阅读网页", "Read web page"], create_report: ["制作报告", "Create report"], create_table: ["制作表格", "Create spreadsheet"],
+  inspect_table: ["查看表格", "Inspect spreadsheet"], transform_table: ["整理表格", "Transform spreadsheet"], read_task_step: ["查看任务记录", "Read task history"], media_capabilities: ["查看媒体设置", "Check media settings"],
+  list_media: ["查看媒体文件", "List media files"], generate_image: ["生成图片", "Generate image"], edit_image: ["编辑图片", "Edit image"], generate_speech: ["生成语音", "Generate speech"], browser: ["操作浏览器", "Use browser"],
+};
+const VALID_KINDS = new Set(["thought", "search", "reader", "tool", "planner", "writer", "image_gen"]);
+const STEP_ICONS = { search: Search, reader: FileScan, planner: Scale, writer: Zap, tool: Terminal, thought: Lightbulb };
+
+function getToolLabel(tool, locale) {
+  if (tool?.startsWith("ext_")) {
+    const match = [["_resource", "读取外部资料", "Read connected resources"], ["_prompt", "读取提示模板", "Read prompt template"], ["_files", "访问远端文件", "Access remote files"]].find(([s]) => tool.endsWith(s));
+    return translate(locale, ...(match ? [match[1], match[2]] : ["调用外部工具", "Use connected tool"]));
+  }
+  return TOOL_LABELS[tool] ? translate(locale, ...TOOL_LABELS[tool]) : translate(locale, "执行工具", "Run tool");
+}
+
+function normalizeTimeline(timeline) {
+  if (!Array.isArray(timeline)) return [];
+  return timeline
+    .filter((s) => s && typeof s === "object" && VALID_KINDS.has(s.kind))
+    .map((s) => ({ id: s.id, kind: s.kind, tool: s.tool, eventType: s.eventType, status: s.status, content: typeof s.content === "string" ? s.content : "", query: typeof s.query === "string" ? s.query : "", title: typeof s.title === "string" ? s.title : "", url: typeof s.url === "string" ? s.url : "", message: typeof s.message === "string" ? s.message : "" }))
+    .reduce((acc, step) => {
+      const last = acc.at(-1);
+      if (last?.kind === "thought" && step.kind === "thought") acc[acc.length - 1] = { ...last, id: step.id || last.id, status: step.status === "streaming" ? "streaming" : last.status, content: [last.content, step.content].filter(Boolean).join("\n\n") };
+      else acc.push(step);
+      return acc;
+    }, []);
+}
+
+const StepText = ({ text, active }) => (active ? <LoadingSweepText text={text} className="loading-sweep-step" /> : <span>{text}</span>);
+
+export default function ThinkingBlock({ thought, isStreaming, isSearching, searchError, timeline, tools, bodyText, showThoughtDetails = true }) {
   const { t, locale, formatNumber, localizeMessage } = useI18n();
-  const reducedMotion = useReducedMotion();
-  const [collapsed, setCollapsed] = useState(false);
-  const [expandedTimelineId, setExpandedTimelineId] = useState(null);
-  const containerRef = useRef(null);
-  const autoCollapsedRef = useRef(false);
-  const [manualExpandedStepId, setManualExpandedStepId] = useState(null);
-  const [dismissedStepId, setDismissedStepId] = useState(null);
-  const safeThought = typeof thought === "string" ? thought : "";
-  const safeBodyText = typeof bodyText === "string" ? bodyText : "";
-  const safeSearchError = typeof searchError === "string" ? searchError : "";
-  const timelineItems = normalizeTimeline(timeline);
-  const hasTimeline = timelineItems.length > 0;
-  const toolsByTimelineId = new Map(
-    (Array.isArray(tools) ? tools : [])
-      .filter((tool) => tool && typeof tool === "object" && typeof tool.id === "string" && tool.id)
-      .map((tool) => [`timeline_${tool.id}`, tool])
-  );
-
+  const [collapsed, setCollapsed] = useState(false), [expandedId, setExpandedId] = useState(null), [manualId, setManualId] = useState(null), [dismissedId, setDismissedId] = useState(null);
+  const containerRef = useRef(null), autoCollapsedRef = useRef(false);
+  const safeThought = typeof thought === "string" ? thought : "", safeBody = typeof bodyText === "string" ? bodyText : "";
+  const rawItems = normalizeTimeline(timeline), hasTimeline = rawItems.length > 0;
+  const items = hasTimeline ? rawItems : safeThought ? [{ id: "__simple__", kind: "thought", status: isStreaming ? "streaming" : "done", content: safeThought, query: "", title: "", url: "", message: "" }] : [];
+  const toolsById = new Map((Array.isArray(tools) ? tools : []).filter((tool) => tool?.id).map((tool) => [`timeline_${tool.id}`, tool]));
+  useEffect(() => { if (!collapsed && containerRef.current) containerRef.current.scrollTo({ top: containerRef.current.scrollHeight, behavior: "auto" }); }, [thought, timeline, collapsed]);
   useEffect(() => {
-    if (!collapsed) {
-      const el = containerRef.current;
-      if (el) {
-        el.scrollTo({ top: el.scrollHeight, behavior: "auto" });
-      }
-    }
-  }, [thought, timeline, collapsed]);
-
-  // 时间线模式：自动展开最新的思考步骤
-  useEffect(() => {
-    if (!hasTimeline) return;
     if (autoCollapsedRef.current) return;
     const timer = setTimeout(() => {
-      const timelineForExpand = normalizeTimeline(timeline);
-      const lastStep = timelineForExpand[timelineForExpand.length - 1] || null;
-      if (lastStep && lastStep.kind !== "thought") {
-        if (manualExpandedStepId) return;
-        setExpandedTimelineId(null);
-        return;
-      }
-
-      const lastThoughtStep = [...timelineForExpand]
-        .reverse()
-        .find((step) => step.kind === "thought");
-      if (!lastThoughtStep?.id || manualExpandedStepId) return;
-      if (dismissedStepId === lastThoughtStep.id) return;
-      setExpandedTimelineId(lastThoughtStep.id);
+      if (hasTimeline) {
+        const list = normalizeTimeline(timeline), last = list.at(-1);
+        if (last && last.kind !== "thought") { if (!manualId) setExpandedId(null); return; }
+        const lastThought = [...list].reverse().find((s) => s.kind === "thought");
+        if (lastThought?.id && !manualId && dismissedId !== lastThought.id) setExpandedId(lastThought.id);
+      } else if ((isStreaming || safeThought) && dismissedId !== "__simple__") setExpandedId("__simple__");
     }, 0);
     return () => clearTimeout(timer);
-  }, [hasTimeline, timeline, manualExpandedStepId, dismissedStepId]);
-
-  // 简单模式：思考流式输出时自动展开内层思考气泡
+  }, [hasTimeline, timeline, isStreaming, safeThought, manualId, dismissedId]);
   useEffect(() => {
-    if (hasTimeline) return;
-    if (autoCollapsedRef.current) return;
-    if (isStreaming || safeThought) {
-      if (dismissedStepId === "__simple__") return;
-      const timer = setTimeout(() => setExpandedTimelineId("__simple__"), 0);
-      return () => clearTimeout(timer);
-    }
-  }, [hasTimeline, isStreaming, safeThought, dismissedStepId]);
-
-  // 正文开始输出后，自动折叠外层容器
-  useEffect(() => {
-    const currentLength = safeBodyText.length;
-    if (currentLength > 0 && !autoCollapsedRef.current) {
+    if (safeBody.length > 0 && !autoCollapsedRef.current) {
       autoCollapsedRef.current = true;
-      const timer = setTimeout(() => {
-        setManualExpandedStepId(null);
-        setDismissedStepId(null);
-        setCollapsed(true);
-        setExpandedTimelineId(null);
-      }, 0);
+      const timer = setTimeout(() => { setManualId(null); setDismissedId(null); setCollapsed(true); setExpandedId(null); }, 0);
       return () => clearTimeout(timer);
     }
-    if (currentLength === 0) {
-      autoCollapsedRef.current = false;
-    }
-  }, [safeBodyText]);
-
-  const isThinkingActive = Boolean(isStreaming || isSearching) || timelineItems.some((step) => step.status === "running" || step.status === "streaming");
-
-  const activeThoughtLabel = t("思考中", "Thinking");
-  const completedThoughtLabel = t("已思考", "Thought complete");
-  const toggleExpandedStep = (stepId) => {
-    const nextId = expandedTimelineId === stepId ? null : stepId;
-    setDismissedStepId(nextId === null ? stepId : null);
-    setManualExpandedStepId(nextId);
-    setExpandedTimelineId(nextId);
+    if (!safeBody.length) autoCollapsedRef.current = false;
+  }, [safeBody]);
+  const isActive = Boolean(isStreaming || isSearching) || items.some((s) => s.status === "running" || s.status === "streaming");
+  const toggleStep = (id) => { const next = expandedId === id ? null : id; setDismissedId(next === null ? id : null); setManualId(next); setExpandedId(next); };
+  const renderStep = (step, idx) => {
+    const isExpanded = expandedId === step.id, isRunning = step.status === "running", isError = step.status === "error";
+    const linkedTool = step.id ? toolsById.get(step.id) : null, hasPreview = hasToolRunPreview(linkedTool), Icon = STEP_ICONS[step.kind] || Lightbulb;
+    const capsule = `flex w-fit max-w-full items-center gap-[0.55em] rounded-full px-3 py-1.5 text-[0.85em] font-medium leading-[1.35] transition-colors ${isError ? "bg-red-50 text-red-600" : "bg-zinc-100 text-zinc-600 hover:bg-primary/10 hover:text-primary"}`;
+    let iconEl = <Icon className="h-[1.05em] w-[1.05em] shrink-0" />, labelEl, canExpand = false, bodyEl = null;
+    if (step.kind === "thought" || step.kind === "writer") {
+      const streaming = step.kind === "thought" ? step.status === "streaming" : isRunning, hasContent = Boolean(step.content.trim());
+      canExpand = (step.kind === "writer" || showThoughtDetails) && hasContent;
+      if (step.kind === "thought") {
+        iconEl = <div className={`rounded-md p-1 ${streaming ? "animate-pulse bg-primary/10 text-primary motion-reduce:animate-none" : "bg-zinc-200"}`}>{iconEl}</div>;
+        labelEl = <StepText text={streaming ? t("思考中", "Thinking") : canExpand ? t("思考过程", "Reasoning") : t("已思考", "Thought complete")} active={streaming && (!hasContent || (isExpanded && manualId !== step.id))} />;
+      } else labelEl = <StepText text={localizeMessage(step.message || step.title) || (isRunning ? t("正在整理结果", "Preparing results") : isError ? t("整理结果失败", "Could not prepare results") : t("最终结果已生成", "Results ready"))} active={isRunning} />;
+      bodyEl = (
+        <div ref={containerRef} className={`thinking-content fade-scrollbar ml-4 mt-2 max-h-[16em] overflow-y-auto rounded-2xl border bg-white/60 p-4 text-sm leading-relaxed ${streaming ? "border-primary/40 ring-1 ring-primary/20" : "border-zinc-200/50"}`}>
+          <Markdown enableHighlight={!streaming} enableMath className="thinking-prose text-zinc-500 dark:text-zinc-400">{step.content}</Markdown>
+          {streaming && <div className="pointer-events-none sticky bottom-2 mt-2 flex justify-end"><div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-primary/20 bg-white px-2.5 py-1 text-[11px] text-primary dark:bg-zinc-800"><Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />{t("正在思考…", "Thinking…")}</div></div>}
+        </div>
+      );
+    } else if (step.kind === "search" || step.kind === "reader") {
+      const isSearch = step.kind === "search", val = isSearch ? step.query : (() => { try { return new URL(step.url.trim()).hostname.replace(/^www\./i, ""); } catch { return ""; } })(), suffix = val ? t("“{v}”", " “{v}”", { v: val }) : "";
+      canExpand = hasPreview;
+      labelEl = isRunning
+        ? <span className="inline-flex max-w-full items-center"><StepText text={isSearch ? t("联网搜索中", "Searching the web") : t("浏览网页中", "Reading web pages")} active />{suffix && <span className="ml-0.5">{suffix}</span>}</span>
+        : <span>{isSearch ? (isError ? t("搜索失败{q}", "Search failed{q}", { q: suffix }) : t("搜索完成{q}", "Search completed{q}", { q: suffix })) : (isError ? t("网页读取失败{h}", "Could not read page{h}", { h: suffix }) : t("网页阅读完成{h}", "Page read{h}", { h: suffix }))}</span>;
+      bodyEl = linkedTool && <div className="ml-4 mt-2 w-full max-w-[720px]"><ToolRunPreview tool={linkedTool} /></div>;
+    } else if (step.kind === "planner") {
+      labelEl = <StepText text={step.title ? localizeMessage(step.title) : isRunning ? t("正在制定计划", "Planning") : isError ? t("制定计划失败", "Planning failed") : t("执行计划已确定", "Plan ready")} active={isRunning} />;
+    } else if (step.kind === "image_gen") {
+      const m = step.content.match(/(\d+)%/), progress = m ? ` (${formatNumber(Number(m[1]) / 100, { style: "percent" })})` : "";
+      iconEl = <div className={`rounded-md p-1 ${isRunning ? "animate-pulse bg-primary/10 text-primary motion-reduce:animate-none" : "bg-zinc-200"}`}><Paintbrush className="h-[1.05em] w-[1.05em] shrink-0" /></div>;
+      labelEl = <StepText text={isRunning ? t("生成中{progress}", "Generating{progress}", { progress }) : isError ? t("生成失败", "Generation failed") : t("已生成", "Generated")} active={isRunning} />;
+    } else if (step.kind === "tool") {
+      canExpand = hasPreview;
+      labelEl = <StepText text={step.eventType === "tool_start" && step.tool ? getToolLabel(step.tool, locale) : localizeMessage(step.content || step.message || step.title) || t("工具执行", "Running tool")} active={isRunning} />;
+      bodyEl = linkedTool && <div className="ml-4 mt-2 w-full max-w-[720px]"><ToolRunPreview tool={linkedTool} /></div>;
+    } else return null;
+    const isOpen = canExpand && isExpanded;
+    return (
+      <div key={step.id || `${step.kind}-${idx}`} className="w-full max-w-full md:max-w-[760px]">
+        {canExpand ? <button type="button" onClick={() => toggleStep(step.id)} aria-expanded={isOpen} className={capsule}>{iconEl}{labelEl}<span className="ml-auto">{isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}</span></button>
+          : <div className={`${capsule} ${step.kind === "thought" ? "cursor-default opacity-80" : ""}`}>{iconEl}{labelEl}</div>}
+        {isOpen && bodyEl}
+      </div>
+    );
   };
-
-  const renderTimelineStep = (step, idx) => {
-    const isExpanded = expandedTimelineId === step.id;
-    const isRunning = step.status === "running";
-    const isError = step.status === "error";
-
-    const getTitle = () => {
-      if (step.title) return localizeMessage(step.title);
-      if (step.kind === "thought") return t("思考过程", "Reasoning");
-      if (step.kind === "planner") return isRunning ? t("正在制定计划", "Planning") : (isError ? t("制定计划失败", "Planning failed") : t("执行计划已确定", "Plan ready"));
-      if (step.kind === "writer") return isRunning ? t("正在整理结果", "Preparing results") : (isError ? t("整理结果失败", "Could not prepare results") : t("最终结果已生成", "Results ready"));
-      return t("处理中", "Working");
-    };
-
-    const hasDetail = (() => {
-      if (step.kind === "thought") return Boolean(step.content);
-      if (step.kind === "search") return Boolean(step.query || Number.isFinite(step.resultCount) || (isError && step.message));
-      if (step.kind === "reader") return Boolean(getDisplayHostname(step.url) || Number.isFinite(step.resultCount) || (isError && step.message));
-      if (step.kind === "planner") return false;
-      if (step.kind === "writer") return Boolean(step.content || step.message);
-      return false;
-    })();
-    const isThoughtStreaming = step.status === "streaming";
-    const isManualExpanded = manualExpandedStepId === step.id;
-    const showThoughtDots = isThoughtStreaming && (!hasDetail || (isExpanded && !isManualExpanded));
-
-    const thoughtIcon = <Lightbulb className="thinking-icon-step" />;
-    const linkedTool = step.id ? toolsByTimelineId.get(step.id) : null;
-    const hasLinkedToolPreview = hasToolRunPreview(linkedTool);
-
-    const icon = step.kind === "search"
-      ? <Search className="thinking-icon-step" />
-      : step.kind === "reader"
-          ? <FileScan className="thinking-icon-step" />
-      : step.kind === "planner"
-          ? <Scale className="thinking-icon-step" />
-          : step.kind === "writer"
-            ? <Zap className="thinking-icon-step" />
-        : step.kind === "tool"
-                ? <Terminal className="thinking-icon-step" />
-                : thoughtIcon;
-
-    const capsuleClass = `thinking-capsule flex w-fit max-w-full items-center gap-2 font-medium transition-colors py-1.5 px-3 rounded-full ${isError ? "bg-red-50 text-red-600" : "bg-zinc-100 text-zinc-600 hover:text-primary hover:bg-primary/10"}`;
-
-    if (step.kind === "thought") {
-      const hasContent = typeof step.content === "string" && step.content.trim();
-      const thoughtDetailText = hasContent
-        ? step.content
-        : t("这一阶段没有可展示的思考内容。", "No reasoning details for this step.");
-      const canExpandThought = showThoughtDetails && hasContent;
-      const isThoughtOpen = canExpandThought && isExpanded;
-      return (
-        <div key={step.id || `thought-${idx}`} className="w-full max-w-full md:max-w-[760px]">
-          {canExpandThought ? (
-            <button
-              type="button"
-              onClick={() => toggleExpandedStep(step.id)}
-              aria-expanded={isThoughtOpen}
-              className={capsuleClass}
-            >
-              <div className={`p-1 rounded-md ${isThoughtStreaming ? "bg-primary/10 text-primary animate-pulse motion-reduce:animate-none" : "bg-zinc-200"}`}>
-                {icon}
-              </div>
-              <StepStatusText text={isThoughtStreaming ? activeThoughtLabel : t("思考过程", "Reasoning")} active={showThoughtDots} />
-              <div className="ml-auto flex items-center gap-1">
-                {isThoughtOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              </div>
-            </button>
-          ) : (
-            <div className={`${capsuleClass} cursor-default opacity-80`}>
-              <div className="p-1 rounded-md bg-zinc-200">
-                {icon}
-              </div>
-              <StepStatusText text={isThoughtStreaming ? activeThoughtLabel : completedThoughtLabel} active={showThoughtDots} />
-            </div>
-          )}
-          <AnimatePresence>
-            {isThoughtOpen && (
-              <motion.div
-                initial={reducedMotion ? false : { height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                transition={{ duration: reducedMotion ? 0 : 0.2, ease: "easeInOut" }}
-                exit={{ height: 0, opacity: 0 }}
-                className="overflow-hidden"
-              >
-                <div
-                  className={`thinking-content mt-2 ml-4 p-4 rounded-2xl border bg-white/60 text-sm leading-relaxed max-h-[16em] overflow-y-auto fade-scrollbar ${isThoughtStreaming ? "border-primary/40 ring-1 ring-primary/20" : "border-zinc-200/50"}`}
-                  ref={containerRef}
-                >
-                  <Markdown
-                    enableHighlight={!isThoughtStreaming}
-                    enableMath={true}
-                    className="text-zinc-500 dark:text-zinc-400"
-                  >
-                    {thoughtDetailText}
-                  </Markdown>
-                  {isThoughtStreaming && (
-                    <div className="sticky bottom-2 flex justify-end mt-2 pointer-events-none">
-                      <div className="text-[11px] text-primary flex items-center gap-1.5 bg-white dark:bg-zinc-800 px-2.5 py-1 rounded-full border border-primary/20 pointer-events-auto">
-                        <Loader2 className="w-3 h-3 animate-spin motion-reduce:animate-none" />
-                        {t("正在思考…", "Thinking…")}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      );
-    }
-
-    if (step.kind === "search") {
-      const querySuffix = step.query ? t("“{query}”", " “{query}”", { query: step.query }) : "";
-      const isOpen = hasLinkedToolPreview && isExpanded;
-      return (
-        <div key={step.id || `search-${idx}`} className="w-full max-w-full md:max-w-[760px]">
-          {hasLinkedToolPreview ? (
-            <button type="button" onClick={() => toggleExpandedStep(step.id)} aria-expanded={isOpen} className={capsuleClass}>
-              {icon}
-              {isRunning ? (
-                <SplitStatusText status={t("联网搜索中", "Searching the web")} suffix={querySuffix} active />
-              ) : (
-                <span>{isError ? t("搜索失败{query}", "Search failed{query}", { query: querySuffix }) : t("搜索完成{query}", "Search completed{query}", { query: querySuffix })}</span>
-              )}
-              <div className="ml-auto flex items-center gap-1">
-                {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              </div>
-            </button>
-          ) : (
-            <div className={capsuleClass}>
-              {icon}
-              {isRunning ? (
-                <SplitStatusText status={t("联网搜索中", "Searching the web")} suffix={querySuffix} active />
-              ) : (
-                <span>{isError ? t("搜索失败{query}", "Search failed{query}", { query: querySuffix }) : t("搜索完成{query}", "Search completed{query}", { query: querySuffix })}</span>
-              )}
-            </div>
-          )}
-          <AnimatePresence>
-            {isOpen && linkedTool ? (
-              <motion.div
-                initial={reducedMotion ? false : { height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                transition={{ duration: reducedMotion ? 0 : 0.2, ease: "easeInOut" }}
-                exit={{ height: 0, opacity: 0 }}
-                className="overflow-hidden"
-              >
-                <div className="mt-2 ml-4 w-full max-w-[720px]">
-                  <ToolRunPreview tool={linkedTool} />
-                </div>
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
-        </div>
-      );
-    }
-
-    if (step.kind === "reader") {
-      const hostname = getDisplayHostname(step.url);
-      const urlSuffix = hostname ? t("“{host}”", " “{host}”", { host: hostname }) : "";
-      const isOpen = hasLinkedToolPreview && isExpanded;
-      return (
-        <div key={step.id || `reader-${idx}`} className="w-full max-w-full md:max-w-[760px]">
-          {hasLinkedToolPreview ? (
-            <button type="button" onClick={() => toggleExpandedStep(step.id)} aria-expanded={isOpen} className={capsuleClass}>
-              {icon}
-              {isRunning ? (
-                <SplitStatusText status={t("浏览网页中", "Reading web pages")} suffix={urlSuffix} active />
-              ) : (
-                <span>{isError ? t("网页读取失败{host}", "Could not read page{host}", { host: urlSuffix }) : t("网页阅读完成{host}", "Page read{host}", { host: urlSuffix })}</span>
-              )}
-              <div className="ml-auto flex items-center gap-1">
-                {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              </div>
-            </button>
-          ) : (
-            <div className={capsuleClass}>
-              {icon}
-              {isRunning ? (
-                <SplitStatusText status={t("浏览网页中", "Reading web pages")} suffix={urlSuffix} active />
-              ) : (
-                <span>{isError ? t("网页读取失败{host}", "Could not read page{host}", { host: urlSuffix }) : t("网页阅读完成{host}", "Page read{host}", { host: urlSuffix })}</span>
-              )}
-            </div>
-          )}
-          <AnimatePresence>
-            {isOpen && linkedTool ? (
-              <motion.div
-                initial={reducedMotion ? false : { height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                transition={{ duration: reducedMotion ? 0 : 0.2, ease: "easeInOut" }}
-                exit={{ height: 0, opacity: 0 }}
-                className="overflow-hidden"
-              >
-                <div className="mt-2 ml-4 w-full max-w-[720px]">
-                  <ToolRunPreview tool={linkedTool} />
-                </div>
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
-        </div>
-      );
-    }
-
-    if (step.kind === "planner") {
-      const titleText = getTitle();
-      return (
-        <div key={step.id || `planner-${idx}`} className="w-full max-w-full md:max-w-[760px]">
-          <div className={capsuleClass}>
-            {icon}
-            <StepStatusText text={titleText} active={isRunning} />
-          </div>
-        </div>
-      );
-    }
-
-    if (step.kind === "writer") {
-      const detail = localizeMessage(step.message || step.title || "");
-      const titleText = getTitle();
-      const canExpand = Boolean(step.content);
-      const isOpen = canExpand && isExpanded;
-      return (
-        <div key={step.id || `${step.kind}-${idx}`} className="w-full max-w-full md:max-w-[760px]">
-          {canExpand ? (
-            <button type="button" onClick={() => toggleExpandedStep(step.id)} aria-expanded={isOpen} className={capsuleClass}>
-              {icon}
-              <StepStatusText text={detail || titleText} active={isRunning} />
-              <div className="ml-auto flex items-center gap-1">
-                {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              </div>
-            </button>
-          ) : (
-            <div className={capsuleClass}>
-              {icon}
-              <StepStatusText text={detail || titleText} active={isRunning} />
-            </div>
-          )}
-          <AnimatePresence>
-            {isOpen ? (
-              <motion.div
-                initial={reducedMotion ? false : { height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                transition={{ duration: reducedMotion ? 0 : 0.2, ease: "easeInOut" }}
-                exit={{ height: 0, opacity: 0 }}
-                className="overflow-hidden"
-              >
-                <div
-                  className={`thinking-content mt-2 ml-4 p-4 rounded-2xl border bg-white/60 text-sm leading-relaxed ${isRunning ? "border-primary/40 ring-1 ring-primary/20" : "border-zinc-200/50"}`}
-                  ref={containerRef}
-                >
-                  <Markdown
-                    enableHighlight={!isRunning}
-                    enableMath={true}
-                    className="text-zinc-500 dark:text-zinc-400"
-                  >
-                    {step.content}
-                  </Markdown>
-                  {isRunning && (
-                    <div className="sticky bottom-2 flex justify-end mt-2 pointer-events-none">
-                      <div className="text-[11px] text-primary flex items-center gap-1.5 bg-white dark:bg-zinc-800 px-2.5 py-1 rounded-full border border-primary/20 pointer-events-auto">
-                        <Loader2 className="w-3 h-3 animate-spin motion-reduce:animate-none" />
-                        {t("正在思考…", "Thinking…")}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
-        </div>
-      );
-    }
-
-    if (step.kind === "image_gen") {
-      const progressMatch = typeof step.content === "string" && step.content.match(/(\d+)%/);
-      const progressText = progressMatch ? ` (${formatNumber(Number(progressMatch[1]) / 100, { style: "percent" })})` : "";
-      const label = isRunning ? t("生成中{progress}", "Generating{progress}", { progress: progressText }) : (isError ? t("生成失败", "Generation failed") : t("已生成", "Generated"));
-      return (
-        <div key={step.id || `${step.kind}-${idx}`} className="w-full max-w-full md:max-w-[760px]">
-          <div className={`thinking-capsule flex w-fit max-w-full items-center gap-2 font-medium py-1.5 px-3 rounded-full ${isError ? "bg-red-50 text-red-600" : "bg-zinc-100 text-zinc-600"}`}>
-            <div className={`p-1 rounded-md ${isRunning ? "bg-primary/10 text-primary animate-pulse motion-reduce:animate-none" : "bg-zinc-200"}`}>
-              <Paintbrush className="thinking-icon-step" />
-            </div>
-            <StepStatusText text={label} active={isRunning} />
-          </div>
-        </div>
-      );
-    }
-
-    if (step.kind === "tool") {
-      const label = step.eventType === "tool_start" && step.tool ? getTimelineToolLabel(step.tool, locale) : localizeMessage(step.content || step.message || step.title) || t("工具执行", "Running tool");
-      const isOpen = hasLinkedToolPreview && isExpanded;
-      return (
-        <div key={step.id || `tool-${idx}`} className="w-full max-w-full md:max-w-[760px]">
-          {hasLinkedToolPreview ? (
-            <button type="button" onClick={() => toggleExpandedStep(step.id)} aria-expanded={isOpen} className={capsuleClass}>
-              {icon}
-              <StepStatusText text={label} active={isRunning} />
-              <div className="ml-auto flex items-center gap-1">
-                {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              </div>
-            </button>
-          ) : (
-            <div className={capsuleClass}>
-              {icon}
-              <StepStatusText text={label} active={isRunning} />
-            </div>
-          )}
-          <AnimatePresence>
-            {isOpen && linkedTool ? (
-              <motion.div
-                initial={reducedMotion ? false : { height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                transition={{ duration: reducedMotion ? 0 : 0.2, ease: "easeInOut" }}
-                exit={{ height: 0, opacity: 0 }}
-                className="overflow-hidden"
-              >
-                <div className="mt-2 ml-4 w-full max-w-[720px]">
-                  <ToolRunPreview tool={linkedTool} />
-                </div>
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
-        </div>
-      );
-    }
-
-    return null;
-  };
-
   return (
     <div className="thinking-block mb-2 w-full max-w-full">
-      <>
-          <button
-            type="button"
-            onClick={() => setCollapsed(!collapsed)}
-            aria-expanded={!collapsed}
-            className="thinking-btn flex items-center font-medium mb-1.5 transition-colors text-zinc-600 hover:text-zinc-800 bg-zinc-100 hover:bg-zinc-200"
-          >
-            {isThinkingActive ? <Loader2 className="thinking-icon-header animate-spin text-primary" /> : <Zap className="thinking-icon-header" />}
-            <span className="thinking-btn-label flex items-center">
-              <span className="truncate max-w-[240px]">{isThinkingActive ? t("正在执行", "Working") : t("执行过程", "Task activity")}</span>
-            </span>
-            {collapsed ? (
-              <ChevronDown className="thinking-icon-chevron" />
-            ) : (
-              <ChevronUp className="thinking-icon-chevron" />
-            )}
-          </button>
-
-          {!hasTimeline && !isSearching && safeSearchError ? (
-            <div className="thinking-error-tip text-red-600 bg-red-50 border border-red-200">
-              {t("搜索失败：{error}", "Search failed: {error}", { error: localizeMessage(safeSearchError) })}
-            </div>
-          ) : null}
-
-          <AnimatePresence>
-            {!collapsed && (
-              <motion.div
-                initial={reducedMotion ? false : { height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                transition={{ duration: reducedMotion ? 0 : 0.2, ease: "easeInOut" }}
-                exit={{ height: 0, opacity: 0 }}
-                className="overflow-hidden"
-              >
-                {hasTimeline ? (
-                  <div className="thinking-timeline flex flex-col border-l-2 border-zinc-200/80 dark:border-zinc-700/80">
-                    {timelineItems.map((step, idx) => renderTimelineStep(step, idx))}
-                  </div>
-                ) : (
-                  safeThought ? (
-                    <div className="thinking-timeline flex flex-col border-l-2 border-zinc-200/80 dark:border-zinc-700/80">
-                      <div className="w-full max-w-full md:max-w-[760px]">
-                        <button
-                          type="button"
-                          onClick={() => toggleExpandedStep("__simple__")}
-                          className="thinking-capsule inline-flex w-fit max-w-full items-center font-medium transition-colors text-zinc-600 hover:text-primary"
-                          aria-expanded={expandedTimelineId === "__simple__"}
-                        >
-                          <Lightbulb className="thinking-icon-step" />
-                          <StepStatusText text={isStreaming ? activeThoughtLabel : t("思考过程", "Reasoning")} active={isStreaming && expandedTimelineId !== "__simple__"} />
-                          {expandedTimelineId === "__simple__" ? <ChevronUp className="thinking-icon-chevron" /> : <ChevronDown className="thinking-icon-chevron" />}
-                        </button>
-                        {expandedTimelineId === "__simple__" ? (
-                          <div
-                            className={`thinking-content thinking-content-panel bg-white/60 border overflow-y-auto fade-scrollbar w-full max-w-full md:max-w-[760px] ${isStreaming ? "border-primary/40 ring-1 ring-primary/20" : "border-zinc-200/60 dark:border-zinc-700/60"}`}
-                            ref={containerRef}
-                          >
-                            <Markdown
-                              enableHighlight={!isStreaming}
-                              enableMath={true}
-                              className="thinking-prose"
-                            >
-                              {safeThought}
-                            </Markdown>
-                            {isStreaming && (
-                              <div className="sticky bottom-2 flex justify-end mt-2 pointer-events-none">
-                                <div className="text-[11px] text-primary flex items-center gap-1.5 bg-white dark:bg-zinc-800 px-2.5 py-1 rounded-full border border-primary/20 pointer-events-auto">
-                                  <Loader2 className="w-3 h-3 animate-spin motion-reduce:animate-none" />
-                                  {t("正在思考…", "Thinking…")}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        ) : null}
-                      </div>
-                    </div>
-                  ) : isStreaming ? (
-                    <div className="thinking-timeline flex flex-col border-l-2 border-zinc-200/80 dark:border-zinc-700/80">
-                      <div className="w-full max-w-full md:max-w-[760px]">
-                        <div className="thinking-capsule inline-flex w-fit max-w-full items-center font-medium text-zinc-500">
-                          <LoadingSweepText text="..." className="loading-sweep-dots" />
-                        </div>
-                      </div>
-                    </div>
-                  ) : null
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </>
+      <button type="button" onClick={() => setCollapsed((v) => !v)} aria-expanded={!collapsed} className="mb-1.5 flex items-center gap-[0.65em] rounded-[0.9em] bg-zinc-100 px-[0.85em] py-[0.55em] text-[1em] font-medium leading-[1.35] text-zinc-600 transition-colors hover:bg-zinc-200 hover:text-zinc-800 dark:bg-[var(--bg-tertiary)] dark:hover:bg-[#33413A] sm:px-[0.95em] sm:py-[0.6em]">
+        {isActive ? <Loader2 className="h-[1.15em] w-[1.15em] shrink-0 animate-spin text-primary" /> : <Zap className="h-[1.15em] w-[1.15em] shrink-0" />}
+        <span className="flex items-center gap-[0.45em]"><span className="max-w-[240px] truncate">{isActive ? t("正在执行", "Working") : t("执行过程", "Task activity")}</span></span>
+        {collapsed ? <ChevronDown className="h-[0.9em] w-[0.9em] shrink-0" /> : <ChevronUp className="h-[0.9em] w-[0.9em] shrink-0" />}
+      </button>
+      {!hasTimeline && !isSearching && typeof searchError === "string" && searchError && <div className="mt-[0.45em] rounded-[0.7em] border border-red-200 bg-red-50 px-[0.85em] py-[0.6em] text-[0.85em] leading-[1.4] text-red-600">{t("搜索失败：{error}", "Search failed: {error}", { error: localizeMessage(searchError) })}</div>}
+      {!collapsed && <div className="ml-[0.35em] flex flex-col gap-[0.45em] border-l-2 border-zinc-200/80 py-[0.25em] pl-[0.8em] dark:border-[var(--border-color)]">{items.length ? items.map(renderStep) : isStreaming ? <div className="inline-flex w-fit items-center gap-[0.55em] py-[0.15em] text-[0.85em] font-medium leading-[1.35] text-zinc-500"><LoadingSweepText text="..." className="loading-sweep-dots" /></div> : null}</div>}
     </div>
   );
 }

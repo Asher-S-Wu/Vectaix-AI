@@ -1,7 +1,6 @@
-import { localizedRoute } from '@/lib/server/localizedRoute';
-import {workbenchRoute} from '@/lib/server/workbench/apiHelpers';
-import {listApprovals} from '@/lib/server/workbench/approvals';
-export const runtime='nodejs';export const dynamic='force-dynamic';
-async function GETHandler(req,context){return workbenchRoute(req,async userId=>Response.json({approvals:await listApprovals(userId,(await context.params).id)}));}
+import { listApprovals } from '@/lib/server/workbench/approvals';
+import { wb } from '@/app/api/_helpers';
 
-export const GET = localizedRoute(GETHandler);
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const GET = wb(async (userId, _req, ctx) => Response.json({ approvals: await listApprovals(userId, (await ctx.params).id) }));

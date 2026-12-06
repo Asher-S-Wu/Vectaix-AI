@@ -1,10 +1,12 @@
-import { localizedRoute } from '@/lib/server/localizedRoute';
-import {workbenchRoute,readBody} from '@/lib/server/workbench/apiHelpers';
+import { readBody } from '@/lib/server/workbench/apiHelpers';
 import UserConnection from '@/models/UserConnection';
-import {ownedConnection,updateConnection,serializeConnection} from '@/lib/server/integrations/connections';
-export const runtime='nodejs';
-async function PATCHHandler(req,context){return workbenchRoute(req,async userId=>Response.json({connection:serializeConnection(await updateConnection(userId,(await context.params).id,await readBody(req)))}));}
-async function DELETEHandler(req,context){return workbenchRoute(req,async userId=>{const c=await ownedConnection(userId,(await context.params).id);await UserConnection.deleteOne({_id:c._id,userId});return Response.json({deleted:true});});}
+import { ownedConnection, updateConnection, serializeConnection } from '@/lib/server/integrations/connections';
+import { wb } from '@/app/api/_helpers';
 
-export const PATCH = localizedRoute(PATCHHandler);
-export const DELETE = localizedRoute(DELETEHandler);
+export const runtime = 'nodejs';
+export const PATCH = wb(async (userId, req, ctx) => Response.json({ connection: serializeConnection(await updateConnection(userId, (await ctx.params).id, await readBody(req))) }));
+export const DELETE = wb(async (userId, _req, ctx) => {
+  const c = await ownedConnection(userId, (await ctx.params).id);
+  await UserConnection.deleteOne({ _id: c._id, userId });
+  return Response.json({ deleted: true });
+});

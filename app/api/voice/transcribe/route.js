@@ -1,20 +1,15 @@
-import { localizedRoute } from '@/lib/server/localizedRoute';
-import { requireUserRecord, unauthorizedResponse } from '@/lib/server/api/routeHelpers';
 import { readMultipart } from '@/lib/server/files/uploads';
 import { rateLimit } from '@/lib/rateLimit';
 import { normalizeRecording } from '@/lib/server/deepseek/recording';
 import { recognizeDeepSeekSpeech } from '@/lib/server/deepseek/voice';
+import { apiRoute, jsonError, requireAuth } from '@/app/api/_helpers';
+
 export const runtime = 'nodejs';
-async function POSTHandler(request) {
-  try {
-    const auth = await requireUserRecord({ request });
-    if (!auth) return unauthorizedResponse('请先登录');
-    const userId = String(auth.payload.userId);
-    if (!rateLimit(`voice-input:${userId}`, { limit: 10, windowMs: 60000 }).success) return Response.json({ error: '语音输入请求过于频繁' }, { status: 429 });
-    const form = await readMultipart(request, 8 * 1024 * 1024 + 65536);
-    const file = await normalizeRecording(form.get('file'), request.signal);
-    const data = await recognizeDeepSeekSpeech({ file, signal: request.signal });
-    return Response.json(data, { headers: { 'Cache-Control': 'no-store' } });
-  } catch (error) { return Response.json({ error: error.publicMessage || error.statusCode || error.status ? error.message : '语音识别失败，请稍后再试' }, { status: error.status || error.statusCode || 500 }); }
-}
-export const POST = localizedRoute(POSTHandler);
+
+export const POST = apiRoute(async (request) => {
+  const { payload } = await requireAuth(request, { select: '_id email', message: '请先登录' });
+  if (!rateLimit(`voice-input:${payload.userId}`, { limit: 10, windowMs: 60000 }).success) return jsonError('语音输入请求过于频繁', 429);
+  const form = await readMultipart(request, 8 * 1024 * 1024 + 65536);
+  const file = await normalizeRecording(form.get('file'), request.signal);
+  return Response.json(await recognizeDeepSeekSpeech({ file, signal: request.signal }), { headers: { 'Cache-Control': 'no-store' } });
+}, { fallback: '语音识别失败，请稍后再试', includeStatusCode: true });

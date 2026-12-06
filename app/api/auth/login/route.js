@@ -1,83 +1,21 @@
-import { localizedRoute } from '@/lib/server/localizedRoute';
-import dbConnect from '@/lib/db';
-import { getUserAccessFlags } from '@/lib/admin';
-import User from '@/models/User';
 import bcrypt from 'bcryptjs';
+import dbConnect from '@/lib/db';
+import User from '@/models/User';
 import { startAuthSession } from '@/lib/auth';
-import { rateLimit, getClientIP } from '@/lib/rateLimit';
 import { normalizeEmail } from '@/lib/server/auth/validation';
+import { apiRoute, checkRateLimit, httpError, readJson, serializeAuthUser } from '@/app/api/_helpers';
 
-const LOGIN_RATE_LIMIT = { limit: 5, windowMs: 60 * 1000 };
-
-async function POSTHandler(req) {
-    try {
-        const clientIP = getClientIP(req);
-        const rateLimitKey = `login:${clientIP}`;
-        const { success, resetTime } = rateLimit(rateLimitKey, LOGIN_RATE_LIMIT);
-
-        if (!success) {
-            const retryAfter = Math.ceil((resetTime - Date.now()) / 1000);
-            return Response.json(
-                { error: '登录尝试次数过多，请稍后再试' },
-                {
-                    status: 429,
-                    headers: {
-                        'Retry-After': String(retryAfter),
-                        'X-RateLimit-Remaining': '0',
-                    },
-                }
-            );
-        }
-
-        await dbConnect();
-        let body;
-        try {
-            body = await req.json();
-        } catch {
-            return Response.json({ error: '请求体格式错误' }, { status: 400 });
-        }
-
-        const { email, password } = body || {};
-        if (typeof email !== 'string' || typeof password !== 'string') {
-            return Response.json({ error: '邮箱和密码格式错误' }, { status: 400 });
-        }
-
-        if (!email.trim() || !password) {
-            return Response.json({ error: '请填写邮箱和密码' }, { status: 400 });
-        }
-
-        const normalizedEmail = normalizeEmail(email);
-
-        const user = await User.findOne({ email: normalizedEmail });
-        if (!user) {
-            return Response.json({ error: '邮箱或密码错误' }, { status: 401 });
-        }
-
-        const isMatch = await bcrypt.compare(password, user.password);
-        if (!isMatch) {
-            return Response.json({ error: '邮箱或密码错误' }, { status: 401 });
-        }
-
-        await startAuthSession(user._id);
-
-        return Response.json({
-            success: true,
-
-            user: {
-                id: user._id,
-                email: user.email,
-
-                ...getUserAccessFlags(user),
-            }
-        });
-
-    } catch (error) {
-        console.error('[Auth] Login error:', {
-            errorType: error?.name || 'Error',
-            code: error?.code || '',
-        });
-        return Response.json({ error: '登录失败，请稍后再试' }, { status: 500 });
-    }
-}
-
-export const POST = localizedRoute(POSTHandler);
+export const POST = apiRoute(async (req) => {
+  const limited = checkRateLimit(req, 'login', { limit: 5, windowMs: 60000 }, '登录尝试次数过多，请稍后再试', { remaining: true });
+  if (limited) return limited;
+  await dbConnect();
+  const parsed = await readJson(req);
+  if (!parsed.ok) return parsed.response;
+  const { email, password } = parsed.body || {};
+  if (typeof email !== 'string' || typeof password !== 'string') throw httpError('邮箱和密码格式错误');
+  if (!email.trim() || !password) throw httpError('请填写邮箱和密码');
+  const user = await User.findOne({ email: normalizeEmail(email) });
+  if (!user || !await bcrypt.compare(password, user.password)) throw httpError('邮箱或密码错误', 401);
+  await startAuthSession(user._id);
+  return Response.json({ success: true, user: serializeAuthUser(user) });
+}, { fallback: '登录失败，请稍后再试', logPrefix: '[Auth] Login error:' });

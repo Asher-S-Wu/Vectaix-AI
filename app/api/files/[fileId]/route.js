@@ -1,55 +1,30 @@
 import { localizedRoute } from '@/lib/server/localizedRoute';
-import { Readable } from "node:stream";
-import { stat } from "node:fs/promises";
-import { getAuthPayload } from "@/lib/auth";
-import dbConnect from "@/lib/db";
-import {
-  createStoredFileReadStream,
-  deleteOwnedTemporaryFile,
-  findOwnedStoredFile,
-  getStoredFileAbsolutePath,
-  normalizeFileId,
-} from "@/lib/server/storage/service";
+import { Readable } from 'node:stream';
+import { stat } from 'node:fs/promises';
+import { getAuthPayload } from '@/lib/auth';
+import dbConnect from '@/lib/db';
+import { createStoredFileReadStream, deleteOwnedTemporaryFile, findOwnedStoredFile, getStoredFileAbsolutePath, normalizeFileId } from '@/lib/server/storage/service';
+import { jsonError } from '@/app/api/_helpers';
 
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 async function getOwnedFile(request, context) {
   const auth = await getAuthPayload(request);
-  if (!auth?.userId) return { error: Response.json({ error: "未登录" }, { status: 401 }) };
-  const params = await context.params;
-  const fileId = normalizeFileId(params?.fileId);
-  if (!fileId) return { error: Response.json({ error: "文件不存在" }, { status: 404 }) };
+  if (!auth?.userId) return { error: jsonError('未登录', 401) };
+  const fileId = normalizeFileId((await context.params)?.fileId);
+  if (!fileId) return { error: jsonError('文件不存在', 404) };
   await dbConnect();
   const file = await findOwnedStoredFile({ userId: auth.userId, fileId });
-  if (!file) return { error: Response.json({ error: "文件不存在" }, { status: 404 }) };
-  return { auth, file };
+  return file ? { auth, file } : { error: jsonError('文件不存在', 404) };
 }
 
-function contentDisposition(file, download) {
-  const mode = download ? "attachment" : "inline";
-  const encoded = encodeURIComponent(String(file.originalName || "file"))
-    .replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
-  return `${mode}; filename*=UTF-8''${encoded}`;
-}
-
-function parseRange(rangeHeader, size) {
-  const match = /^bytes=(\d*)-(\d*)$/.exec(String(rangeHeader || "").trim());
-  if (!match) return null;
-  let start = match[1] ? Number(match[1]) : null;
-  let end = match[2] ? Number(match[2]) : null;
-  if (start === null && end === null) return null;
-  if (start === null) {
-    const suffixLength = Math.min(end, size);
-    start = size - suffixLength;
-    end = size - 1;
-  } else {
-    end = end === null ? size - 1 : Math.min(end, size - 1);
-  }
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > end || start >= size) {
-    return null;
-  }
-  return { start, end };
+function parseRange(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(header || '').trim());
+  if (!m || (!m[1] && !m[2])) return null;
+  const start = m[1] ? Number(m[1]) : size - Math.min(Number(m[2]), size);
+  const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  return Number.isInteger(start) && Number.isInteger(end) && start >= 0 && start <= end && start < size ? { start, end } : null;
 }
 
 async function serve(request, context, headOnly = false) {
@@ -57,66 +32,28 @@ async function serve(request, context, headOnly = false) {
   if (owned.error) return owned.error;
   const { file } = owned;
   try {
-    const fileStat = await stat(getStoredFileAbsolutePath(file));
-    const size = fileStat.size;
-    const requestedRange = request.headers.get("range");
+    const { size, mtime } = await stat(getStoredFileAbsolutePath(file));
+    const requestedRange = request.headers.get('range');
     const range = requestedRange ? parseRange(requestedRange, size) : null;
-    if (requestedRange && !range) {
-      return new Response(null, {
-        status: 416,
-        headers: { "Content-Range": `bytes */${size}` },
-      });
-    }
-
+    if (requestedRange && !range) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+    const encoded = encodeURIComponent(String(file.originalName || 'file')).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    const download = file.category === 'document' || new URL(request.url).searchParams.get('download') === '1';
     const headers = new Headers({
-      "Content-Type": file.mimeType || "application/octet-stream",
-      "Content-Disposition": contentDisposition(file, file.category === "document" || new URL(request.url).searchParams.get("download") === "1"),
-      "Cache-Control": "private, no-store",
-      "Accept-Ranges": "bytes",
-      "X-Content-Type-Options": "nosniff",
-      "Last-Modified": fileStat.mtime.toUTCString(),
+      'Content-Type': file.mimeType || 'application/octet-stream', 'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encoded}`,
+      'Cache-Control': 'private, no-store', 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff',
+      'Last-Modified': mtime.toUTCString(), 'Content-Length': String(range ? range.end - range.start + 1 : size),
     });
-    if (file.category === "document") headers.set("Content-Security-Policy", "sandbox; default-src 'none'");
-    if (range) {
-      const length = range.end - range.start + 1;
-      headers.set("Content-Length", String(length));
-      headers.set("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
-      const stream = headOnly ? null : Readable.toWeb(createStoredFileReadStream(file, range));
-      return new Response(stream, { status: 206, headers });
-    }
-    headers.set("Content-Length", String(size));
-    const stream = headOnly ? null : Readable.toWeb(createStoredFileReadStream(file));
-    return new Response(stream, { status: 200, headers });
-  } catch (error) {
-    console.error("[Storage] serve file:", error);
-    return Response.json({ error: "读取文件失败" }, { status: 500 });
-  }
+    if (file.category === 'document') headers.set('Content-Security-Policy', "sandbox; default-src 'none'");
+    if (range) headers.set('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
+    return new Response(headOnly ? null : Readable.toWeb(createStoredFileReadStream(file, range || undefined)), { status: range ? 206 : 200, headers });
+  } catch (error) { console.error('[Storage] serve file:', error); return jsonError('读取文件失败', 500); }
 }
 
-function GETHandler(request, context) {
-  return serve(request, context, false);
-}
-
-export function HEAD(request, context) {
-  return serve(request, context, true);
-}
-
-async function DELETEHandler(request, context) {
-  const owned = await getOwnedFile(request, context);
+export const GET = localizedRoute((req, ctx) => serve(req, ctx, false));
+export const HEAD = (req, ctx) => serve(req, ctx, true);
+export const DELETE = localizedRoute(async (req, ctx) => {
+  const owned = await getOwnedFile(req, ctx);
   if (owned.error) return owned.error;
-  if (owned.file.ownerType !== "temporary") {
-    return Response.json({ error: "已使用的文件不能直接删除" }, { status: 409 });
-  }
-  const deleted = await deleteOwnedTemporaryFile({
-    userId: owned.auth.userId,
-    fileId: owned.file.fileId,
-  });
-  if (!deleted) {
-    return Response.json({ error: "文件不存在或正在使用" }, { status: 409 });
-  }
-  return Response.json({ success: true });
-}
-
-export const DELETE = localizedRoute(DELETEHandler);
-
-export const GET = localizedRoute(GETHandler);
+  if (owned.file.ownerType !== 'temporary') return jsonError('已使用的文件不能直接删除', 409);
+  return (await deleteOwnedTemporaryFile({ userId: owned.auth.userId, fileId: owned.file.fileId })) ? Response.json({ success: true }) : jsonError('文件不存在或正在使用', 409);
+});

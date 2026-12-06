@@ -3,23 +3,16 @@ import { requireAdmin } from '@/lib/admin';
 import { forbiddenResponse, parseJsonRequest } from '@/lib/server/api/routeHelpers';
 import { getAdminModelSettings, saveAdminModelSettings } from '@/lib/server/models/service';
 import { modelApiError } from '@/lib/server/models/api';
+import { NO_STORE } from '@/app/api/_helpers';
 
 export const dynamic = 'force-dynamic';
-async function GETHandler(request) {
-  try {
-    if (!await requireAdmin(request)) return forbiddenResponse();
-    return Response.json(await getAdminModelSettings(), { headers: { 'Cache-Control': 'no-store' } });
-  } catch (error) { return modelApiError(error); }
-}
-async function PUTHandler(request) {
-  try {
-    const admin = await requireAdmin(request);
-    if (!admin) return forbiddenResponse();
-    const parsed = await parseJsonRequest(request, '模型设置格式无效', 32768);
-    if (!parsed.ok) return parsed.response;
-    return Response.json(await saveAdminModelSettings(parsed.body, admin.userId), { headers: { 'Cache-Control': 'no-store' } });
-  } catch (error) { return modelApiError(error); }
-}
+const run = (fn) => localizedRoute(async (req) => {
+  try { const admin = await requireAdmin(req); return admin ? await fn(req, admin) : forbiddenResponse(); }
+  catch (error) { return modelApiError(error); }
+});
 
-export const GET = localizedRoute(GETHandler);
-export const PUT = localizedRoute(PUTHandler);
+export const GET = run(async () => Response.json(await getAdminModelSettings(), { headers: NO_STORE }));
+export const PUT = run(async (req, admin) => {
+  const parsed = await parseJsonRequest(req, '模型设置格式无效', 32768);
+  return parsed.ok ? Response.json(await saveAdminModelSettings(parsed.body, admin.userId), { headers: NO_STORE }) : parsed.response;
+});

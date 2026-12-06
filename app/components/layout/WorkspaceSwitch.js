@@ -1,5 +1,4 @@
 "use client";
-
 import Link from "./NavigationMotion";
 import { useI18n } from "@/lib/client/i18n";
 
