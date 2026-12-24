@@ -28,7 +28,7 @@
     "ffmpeg-static": "^5.3.0",
     "framer-motion": "^11.0.0",
     "lucide-react": "^0.577.0",
-    "mongoose": "^8.0.0",
+    "mongoose": "^8.24.14",
     "next": "^16.4.1",
     "openai": "^6.42.0",
     "playwright-chromium": "^1.63.0",
